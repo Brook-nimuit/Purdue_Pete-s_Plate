@@ -29,6 +29,10 @@ def get_recommendation():
     breakfast_items.sort(key=get_protein, reverse=True)
     
     # This is our "greedy algorithm"
+    # It grabs the "highest protien option" from the very top of our menu, one by one
+    # Whilst staying under our caloric budget
+    # Decided to prioritize protien because it is the more valuable macro
+    # atleast for the MVP
     plate = []
     current_cals = 0
     current_protein = 0
