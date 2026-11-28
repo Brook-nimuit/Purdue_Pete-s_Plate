@@ -52,3 +52,5 @@ Go to \pyscripts and run user.py. use "python user.py" in your terminal. You wil
 * [x] Execute phase one Git branching workflow (Merge `MVP` to `main`)
 * [x] Execute phase two Git branching workflow (Branch `feature-logging` and merge to `main`)
 
+# Demo Video
+https://drive.google.com/file/d/1vjaSIPm6Xe1CxJdsj4JHcI0-6BbpMs9D/view?usp=drive_link
