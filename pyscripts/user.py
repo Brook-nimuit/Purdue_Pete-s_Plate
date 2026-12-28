@@ -1,8 +1,9 @@
-import os
 import json
 import app
+from pathlib import Path
 
-USER_FILE = "user_data.txt"
+SCRIPT_DIR = Path(__file__).resolve().parent
+USER_FILE = SCRIPT_DIR / "user_data.txt"
 
 def setup_user_profile():
     # This method checks if the user previously went through the prompts or not (that way
@@ -10,7 +11,7 @@ def setup_user_profile():
     # For now it checks if user_data.txt exists (ie. the file was created, the user went 
     # through the first-time prompts) but in the future it's gonna use something like localstorage
 
-    if os.path.exists(USER_FILE):
+    if USER_FILE.exists():
         print("\nWELCOME TO PETE'S PLATE\n")
         app.main()
         return # and nothing else, user doesn't need to re-enter details
@@ -70,7 +71,7 @@ def setup_user_profile():
 
     # Here we create user_data.txt (thats what we used above to check if it is 
     # a first-time user or a returning user)
-    with open(USER_FILE, "w", encoding="utf-8") as f:
+    with USER_FILE.open("w", encoding="utf-8") as f:
         json.dump(user_profile, f, indent=4)
         
     print("\nSuccess")

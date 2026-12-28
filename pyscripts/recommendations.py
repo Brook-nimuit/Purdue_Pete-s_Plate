@@ -1,69 +1,146 @@
 import json
-from parser import parse_menu_data # Imports the data from user.py's script
+from pathlib import Path
+from parser import parse_menu_data
 
-def get_recommendation():
-    # load user data
+SCRIPT_DIR = Path(__file__).resolve().parent
+USER_FILE = SCRIPT_DIR / "user_data.txt"
+MENU_FILE = SCRIPT_DIR / "tower_menu_data.txt"
+
+
+def _number(value):
     try:
-        with open("user_data.txt", "r", encoding="utf-8") as f:
-            user = json.load(f)
-    except FileNotFoundError:
-        print("Run the onboarding script first!") # Just in case it is ever run without finishing the prompts first
-        return
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
 
-    # Calculate per-meal budget, defaults to 3 meals /2500 clas
-    meals = user.get("meals_per_day", 3)
-    meal_cals = user.get("target_calories", 2500) / meals  #Try to get it equal
-    
-    # get parsed meal data (breakfast only for now)
-    breakfast_items = parse_menu_data("tower_menu_data.txt")
-    
-    # sort items by protein (most important macro IMO)
-    def get_protein(item):
-        p = item.get("protein_g", "0")
-        # Chartwells sometimes writes "less than 1 gram", so we safely convert to float
-        try:
-            return float(p)
-        except ValueError:
-            return 0.0
-            
-    breakfast_items.sort(key=get_protein, reverse=True)
-    
-    # This is our "greedy algorithm"
-    # It grabs the "highest protien option" from the very top of our menu, one by one
-    # Whilst staying under our caloric budget
-    # Decided to prioritize protien because it is the more valuable macro
-    # atleast for the MVP
+
+def load_user_profile(user_file=USER_FILE):
+    try:
+        with open(user_file, "r", encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return None
+
+
+def macro_total(items):
+    return {
+        "calories": sum(_number(item.get("calories")) for item in items),
+        "protein_g": sum(_number(item.get("protein_g")) for item in items),
+        "carbs_g": sum(_number(item.get("carbs_g")) for item in items),
+        "fat_g": sum(_number(item.get("fat_g")) for item in items),
+    }
+
+
+def calculate_remaining_targets(user, logged_items):
+    logged = macro_total(logged_items)
+    targets = {
+        "calories": _number(user.get("target_calories")),
+        "protein_g": _number(user.get("target_protein_g")),
+        "carbs_g": _number(user.get("target_carbs_g")),
+        "fat_g": _number(user.get("target_fat_g")),
+    }
+    return {
+        key: max(0.0, value - logged[key])
+        for key, value in targets.items()
+    }
+
+
+def calculate_meal_targets(
+    user,
+    logged_items,
+    meal_type,
+    logged_meal_types=None,
+):
+    total_targets = {
+        "calories": _number(user.get("target_calories")),
+        "protein_g": _number(user.get("target_protein_g")),
+        "carbs_g": _number(user.get("target_carbs_g")),
+        "fat_g": _number(user.get("target_fat_g")),
+    }
+    meals = max(1, int(user.get("meals_per_day", 3)))
+
+    if meal_type.lower() == "breakfast":
+        return {
+            key: value / meals
+            for key, value in total_targets.items()
+        }
+
+    remaining = calculate_remaining_targets(user, logged_items)
+    logged_meal_count = len(set(logged_meal_types or []))
+    unfinished_meals = max(1, meals - logged_meal_count)
+    return {
+        key: value / unfinished_meals
+        for key, value in remaining.items()
+    }
+
+
+def recommend_plate(menu_items, targets):
+    remaining = dict(targets)
     plate = []
-    current_cals = 0
-    current_protein = 0
-    
-    for food in breakfast_items:
-        try:
-            food_cals = float(food.get("calories", 0))
-        except ValueError:
-            food_cals = 0.0
-            
-        # If adding this food keeps us under the meal's calorie budget, put it on the plate
-        if current_cals + food_cals <= meal_cals:
-            plate.append(food)
-            current_cals += food_cals
-            current_protein += get_protein(food)
-            
-    # Display the result
-    print(f"\n--- Pete's plate ---")
-    
-    # Map the goal_choice back to a readable word
+    sorted_items = sorted(
+        menu_items,
+        key=lambda item: _number(item.get("protein_g")),
+        reverse=True,
+    )
+
+    for item in sorted_items:
+        macros = {
+            "calories": _number(item.get("calories")),
+            "protein_g": _number(item.get("protein_g")),
+            "carbs_g": _number(item.get("carbs_g")),
+            "fat_g": _number(item.get("fat_g")),
+        }
+        if all(macros[key] <= remaining[key] for key in remaining):
+            plate.append(item)
+            for key in remaining:
+                remaining[key] -= macros[key]
+    return plate
+
+
+def get_recommendation(
+    meal_type="breakfast",
+    logged_items=None,
+    logged_meal_types=None,
+    menu_items=None,
+    user=None,
+):
+    user = user or load_user_profile()
+    if user is None:
+        print("Run the onboarding script first!")
+        return []
+
+    if menu_items is None:
+        menu_items = parse_menu_data(MENU_FILE, meal_type)
+
+    targets = calculate_meal_targets(
+        user,
+        logged_items or [],
+        meal_type,
+        logged_meal_types,
+    )
+
+    plate = recommend_plate(menu_items, targets)
+    totals = macro_total(plate)
     goal_map = {"1": "CUT", "2": "BULK", "3": "MAINTAIN"}
     goal_word = goal_map.get(user.get("goal_choice", "3"), "MAINTAIN")
-    
-    print(f"Goal: {goal_word} | Meal Budget: ~{int(meal_cals)} cals\n")
-    
+
+    print(f"\n--- Pete's {meal_type.title()} Plate ---")
+    print(f"Goal: {goal_word} | Remaining targets: "
+          f"{int(targets['calories'])} cal, "
+          f"{int(targets['protein_g'])}g P, "
+          f"{int(targets['carbs_g'])}g C, "
+          f"{int(targets['fat_g'])}g F\n")
     for item in plate:
-        print(f"- {item['name']} ({item['calories']} cals, {item['protein_g']}g protein)")
-        
-    print(f"\nTotal Plate: {int(current_cals)} cals | {int(current_protein)}g protein")
+        print(f"- {item['name']} ({item['calories']} cal, "
+              f"{item['protein_g']}g P, {item['carbs_g']}g C, "
+              f"{item['fat_g']}g F)")
+    print(f"\nPlate totals: {int(totals['calories'])} cal | "
+          f"{int(totals['protein_g'])}g P | "
+          f"{int(totals['carbs_g'])}g C | "
+          f"{int(totals['fat_g'])}g F")
     print("-------------------------------------------\n")
     return plate
+
 
 if __name__ == "__main__":
     get_recommendation()

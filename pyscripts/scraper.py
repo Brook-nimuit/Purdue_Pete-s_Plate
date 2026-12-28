@@ -1,7 +1,16 @@
 from curl_cffi import requests
+import certifi
 import json
+import shutil
+import tempfile
+from pathlib import Path
+from time_utils import purdue_now, purdue_today
 
 TOWER_DINING_URL = "https://apiv4.dineoncampus.com/locations/5873e3933191a200e44efecf/menu" 
+PERIODS_URL = "https://apiv4.dineoncampus.com/locations/5873e3933191a200e44efecf/periods"
+SCRIPT_DIR = Path(__file__).resolve().parent
+MENU_FILE = SCRIPT_DIR / "tower_menu_data.txt"
+MEAL_NAMES = ("breakfast", "lunch", "dinner")
 
 headers = {
     'accept': 'application/json',
@@ -11,25 +20,145 @@ headers = {
     'x-visitor-id': 'ab171535-5335-4b95-9642-806efa2cce50'
 }
 
-params = {
-    'date': '2026-11-24',
-    'period': '6b06251193c18140627b8965',
-    'locale': 'en',
+params = {'locale': 'en'}
+PERIOD_START_HOURS = {
+    "breakfast": 7,
+    "lunch": 11,
+    "dinner": 16,
 }
 
-def fetch_menu():
-    print("Pulling Breakfast data (prototype) from Tower Dining ...")
+
+def _ascii_cacert():
+    """Copy certifi's bundle to a path curl_cffi can encode on Windows."""
+    target = Path(tempfile.gettempdir()) / "purdue_petes_plate_cacert.pem"
+    if not target.exists():
+        shutil.copyfile(certifi.where(), target)
+    return str(target)
+
+
+def _meal_name(period):
+    searchable = " ".join(
+        str(period.get(key, ""))
+        for key in ("name", "slug")
+    ).lower()
+    for meal_name in MEAL_NAMES:
+        if meal_name in searchable:
+            return meal_name
+    return None
+
+
+def get_scheduled_period(purdue_time=None):
+    """Return the active menu period for Purdue's local time."""
+    purdue_time = purdue_time or purdue_now()
+    if purdue_time.hour < PERIOD_START_HOURS["breakfast"]:
+        return None
+    if purdue_time.hour < PERIOD_START_HOURS["lunch"]:
+        return "breakfast"
+    if purdue_time.hour < PERIOD_START_HOURS["dinner"]:
+        return "lunch"
+    return "dinner"
+
+
+def discover_periods(menu_date):
+    """Discover period IDs for a menu date."""
+    discovered = {}
     try:
-        response = requests.get(TOWER_DINING_URL, params=params, headers=headers, impersonate="chrome")
-        response.raise_for_status() 
-        
-        with open("tower_menu_data.txt", "w", encoding="utf-8") as file:
-            file.write(json.dumps(response.json(), indent=4))
-            
-        print("Success saved in .txt file.")
-        
+        response = requests.get(
+            PERIODS_URL,
+            params={"date": menu_date, "locale": "en"},
+            headers=headers,
+            impersonate="chrome",
+            verify=_ascii_cacert(),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        periods = payload.get("periods", [])
+        if isinstance(periods, list):
+            for period in periods:
+                meal_name = _meal_name(period)
+                if meal_name:
+                    discovered[meal_name] = (
+                        period.get("id") or period.get("slug") or meal_name
+                    )
+    except Exception as exc:
+        raise RuntimeError(
+            f"Could not discover periods for {menu_date}"
+        ) from exc
+
+    return discovered
+
+
+def fetch_menu(
+    menu_date=None,
+    output_path=MENU_FILE,
+    meal_type=None,
+    purdue_time=None,
+):
+    meal_type = meal_type or get_scheduled_period(purdue_time)
+    if meal_type not in MEAL_NAMES:
+        print("No menu period is scheduled before 7:00 AM Purdue time.")
+        return False
+
+    print(f"Pulling live Tower Dining {meal_type} menu ...")
+    output_path = Path(output_path)
+    temp_path = output_path.with_suffix(output_path.suffix + ".tmp")
+
+    menu_date = menu_date or purdue_today()
+    if hasattr(menu_date, "isoformat"):
+        menu_date = menu_date.isoformat()
+
+    try:
+        periods = discover_periods(menu_date)
+        period_id = periods.get(meal_type)
+        if not period_id:
+            return None
+        request_params = dict(params)
+        request_params.update({
+            "date": menu_date,
+            "period": period_id,
+        })
+        response = requests.get(
+            TOWER_DINING_URL,
+            params=request_params,
+            headers=headers,
+            impersonate="chrome",
+            verify=_ascii_cacert(),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        period = payload.get("period")
+        if (
+            not isinstance(period, dict)
+            or not isinstance(period.get("categories"), list)
+            or period.get("id") != period_id
+            or not any(
+                category.get("items")
+                for category in period["categories"]
+                if isinstance(category, dict)
+            )
+        ):
+            raise ValueError(
+                f"The {meal_type} response did not contain menu items"
+            )
+
+        payload = {
+            "locationId": "5873e3933191a200e44efecf",
+            "date": menu_date,
+            "period": meal_type,
+            "scraped_at": purdue_now().isoformat(),
+            "menus": {meal_type: period},
+        }
+
+        with temp_path.open("w", encoding="utf-8") as file:
+            json.dump(payload, file, indent=4)
+        temp_path.replace(output_path)
+
+        print(f"Success saved live {meal_type} menu for {menu_date}.")
+        return True
     except Exception as e:
+        temp_path.unlink(missing_ok=True)
         print(f"Failed to scrape data: {e}")
+        return False
 
 if __name__ == "__main__":
     fetch_menu()
