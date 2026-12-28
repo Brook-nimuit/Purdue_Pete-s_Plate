@@ -1,1 +1,13 @@
 venv/
+
+# Local environment files
+.env
+.env.*
+supabase/.env
+supabase/.env.*
+supabase/.gitignore/
+supabase/.temp/
+
+# Keep documented environment templates
+!.env.example
+!supabase/.env.example

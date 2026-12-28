@@ -5,6 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from time_utils import purdue_now, purdue_today
+from supabase_client import get_supabase_client
 
 TOWER_DINING_URL = "https://apiv4.dineoncampus.com/locations/5873e3933191a200e44efecf/menu" 
 PERIODS_URL = "https://apiv4.dineoncampus.com/locations/5873e3933191a200e44efecf/periods"
@@ -93,6 +94,7 @@ def fetch_menu(
     output_path=MENU_FILE,
     meal_type=None,
     purdue_time=None,
+    write_to_supabase=False,
 ):
     meal_type = meal_type or get_scheduled_period(purdue_time)
     if meal_type not in MEAL_NAMES:
@@ -153,12 +155,99 @@ def fetch_menu(
             json.dump(payload, file, indent=4)
         temp_path.replace(output_path)
 
+        if write_to_supabase:
+            write_menu_to_supabase(payload, period_id)
+
         print(f"Success saved live {meal_type} menu for {menu_date}.")
         return True
     except Exception as e:
         temp_path.unlink(missing_ok=True)
         print(f"Failed to scrape data: {e}")
         return False
+
+
+def _number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _menu_item_rows(period):
+    rows = []
+    seen_source_ids = set()
+    for category in period.get("categories", []):
+        for item in category.get("items", []):
+            source_item_id = item.get("id") or item.get("slug")
+            if not source_item_id:
+                continue
+            source_item_id = str(source_item_id)
+            if source_item_id in seen_source_ids:
+                continue
+            seen_source_ids.add(source_item_id)
+
+            nutrients = {
+                nutrient.get("name"): nutrient.get("value")
+                for nutrient in item.get("nutrients", [])
+                if isinstance(nutrient, dict)
+            }
+            rows.append({
+                "source_item_id": source_item_id,
+                "name": item.get("name") or "",
+                "portion": item.get("portion"),
+                "calories": _number(item.get("calories")),
+                "protein_g": _number(nutrients.get("Protein (g)")),
+                "carbs_g": _number(
+                    nutrients.get("Total Carbohydrates (g)")
+                ),
+                "fat_g": _number(nutrients.get("Total Fat (g)")),
+                "sort_order": len(rows),
+            })
+    return rows
+
+
+def write_menu_to_supabase(payload, period_id, client=None):
+    """Upsert one open period and replace only its normalized menu items."""
+    meal_type = payload.get("period")
+    menus = payload.get("menus")
+    menu_period = menus.get(meal_type) if isinstance(menus, dict) else None
+    menu_date = payload.get("date")
+    location_id = payload.get("locationId")
+    if (
+        not isinstance(menu_period, dict)
+        or meal_type not in MEAL_NAMES
+        or not menu_date
+        or not location_id
+    ):
+        raise ValueError("Invalid menu payload for Supabase write")
+
+    client = client or get_supabase_client()
+    period_response = client.table("menu_periods").upsert(
+        {
+            "location_id": location_id,
+            "menu_date": menu_date,
+            "period_type": meal_type,
+            "status": "open",
+            "source_period_id": str(period_id),
+            "fetched_at": purdue_now().isoformat(),
+        },
+        on_conflict="location_id,menu_date,period_type",
+    ).select("id").execute()
+
+    if not period_response.data:
+        raise RuntimeError("Supabase did not return the menu period ID")
+    menu_period_uuid = period_response.data[0]["id"]
+
+    client.table("menu_items").delete().eq(
+        "menu_period_id",
+        menu_period_uuid,
+    ).execute()
+
+    rows = _menu_item_rows(menu_period)
+    if rows:
+        for row in rows:
+            row["menu_period_id"] = menu_period_uuid
+        client.table("menu_items").insert(rows).execute()
 
 if __name__ == "__main__":
     fetch_menu()
