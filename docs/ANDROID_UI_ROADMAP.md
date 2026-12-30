@@ -345,3 +345,5 @@ Choose the first user-screen prototype:
 My recommendation is Home/recommendation first because it proves the main
 product value and forces the architecture to support local logging, remaining
 macros, and Supabase data from the beginning.
+
+- Copilot
