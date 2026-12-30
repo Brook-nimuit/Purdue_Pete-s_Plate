@@ -74,6 +74,15 @@ class ScraperTests(unittest.TestCase):
                 value = datetime(2026, 12, 4, hour, minute, tzinfo=zone)
                 self.assertEqual(scraper.get_scheduled_period(value), expected)
 
+    def test_scheduled_boundary_window(self):
+        zone = ZoneInfo("America/Indiana/Indianapolis")
+        self.assertTrue(scraper.is_scheduled_boundary(
+            datetime(2026, 12, 4, 7, 5, tzinfo=zone)
+        ))
+        self.assertFalse(scraper.is_scheduled_boundary(
+            datetime(2026, 12, 4, 8, 5, tzinfo=zone)
+        ))
+
     def test_closed_date_returns_without_requesting_menu(self):
         with patch.object(scraper, "discover_periods", return_value={}):
             with patch.object(scraper.requests, "get") as get:

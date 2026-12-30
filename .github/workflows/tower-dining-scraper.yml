@@ -2,8 +2,9 @@ name: Scheduled Tower Dining scraper
 
 on:
   schedule:
-    # Purdue's 07:00, 11:00, and 16:00 boundaries in standard time (UTC-5).
-    - cron: "0 12,16,21 * * *"
+    # Run hourly. The scraper uses Purdue time, so this remains correct across
+    # Indiana Standard Time and Daylight Saving Time.
+    - cron: "5 * * * *"
   workflow_dispatch:
     inputs:
       menu_date:
@@ -41,7 +42,7 @@ jobs:
           MENU_DATE: ${{ inputs.menu_date }}
           PERIOD: ${{ inputs.period }}
         run: |
-          args=(--write-supabase)
+          args=(--write-supabase --scheduled-only)
           if [ -n "$MENU_DATE" ]; then args+=(--date "$MENU_DATE"); fi
           if [ -n "$PERIOD" ]; then args+=(--period "$PERIOD"); fi
           python pyscripts/scraper.py "${args[@]}"

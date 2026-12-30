@@ -21,6 +21,10 @@ migration for Purdue Pete's Plate.
 
 5. Confirm the tables and policies in the Supabase dashboard.
 
+The scheduled workflow runs hourly and lets the scraper select the active
+Purdue-time meal period. GitHub Actions itself does not need separate DST
+cron entries.
+
 ## Environment variables
 
 Copy `supabase/.env.example` to `supabase/.env` and fill in the project values.

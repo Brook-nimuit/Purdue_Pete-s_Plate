@@ -61,6 +61,15 @@ def get_scheduled_period(purdue_time=None):
     return "dinner"
 
 
+def is_scheduled_boundary(purdue_time=None):
+    """Return true when Purdue time is inside a 10-minute scrape window."""
+    purdue_time = purdue_time or purdue_now()
+    return (
+        purdue_time.hour in PERIOD_START_HOURS.values()
+        and purdue_time.minute < 10
+    )
+
+
 def discover_periods(menu_date):
     """Discover period IDs for a menu date."""
     discovered = {}
@@ -269,7 +278,15 @@ if __name__ == "__main__":
         action="store_true",
         help="Also upsert the fetched menu into shared Supabase data.",
     )
+    parser.add_argument(
+        "--scheduled-only",
+        action="store_true",
+        help="Skip runs that are not inside a scheduled meal-period window.",
+    )
     args = parser.parse_args()
+    if args.scheduled_only and not is_scheduled_boundary():
+        print("No scheduled menu scrape is due at this time.")
+        raise SystemExit(0)
     fetch_menu(
         menu_date=args.menu_date,
         meal_type=args.period,
