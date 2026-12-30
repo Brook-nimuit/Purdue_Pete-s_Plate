@@ -1,8 +1,36 @@
-# Android UI and Play Store Roadmap
+# Android UI
 
-This document is the high-level roadmap for the Purdue Pete's Plate Android
+This is the beginner-friendly roadmap for the Purdue Pete's Plate Android
 frontend. The backend and shared Supabase menu workflow are complete enough to
 begin frontend planning and implementation.
+
+Completed phases are marked with a green check mark: ✅
+
+## Android terms in plain English
+
+- **Kotlin**: the programming language used to build Android apps.
+- **Android Studio**: the editor/toolchain used to write, run, and test Android
+  apps.
+- **Gradle**: the build system that downloads dependencies and creates the
+  installable APK/app bundle.
+- **Jetpack Compose**: the modern Android UI toolkit for describing screens
+  with Kotlin instead of XML layouts.
+- **ViewModel**: keeps screen state alive during configuration changes such as
+  rotation.
+- **Repository**: the one place app features use to read/write data. It decides
+  whether data comes from the local phone or Supabase.
+- **Room**: the local SQLite database on the phone. It survives app restarts.
+- **DataStore**: a small local preference store for values such as
+  "remember this device."
+- **WorkManager**: Android's reliable background scheduler for retries after
+  restarts or power-saving.
+- **Supabase**: the remote database/auth service. The app should use only the
+  publishable key.
+- **APK**: an Android install file used for testing.
+- **AAB**: the Android App Bundle uploaded to Google Play.
+- **Emulator**: a virtual Android phone on a computer.
+- **Physical phone**: the fastest way to test real Android behavior such as
+  background restrictions and app restart.
 
 ## Product split
 
@@ -57,6 +85,35 @@ Later commands:
 
 The production app must never contain the Supabase secret key or production
 admin controls.
+
+## Beginner-friendly implementation order
+
+1. **Create the Android shell**
+   - A blank app with one screen.
+   - Establish the white/black/Purdue-gold theme.
+2. **Add local login state**
+   - Last name + DOB.
+   - Remember-device toggle.
+   - Stored login preference.
+3. **Add local profile/menu data**
+   - Room database for the active menu and meal logs.
+4. **Add Supabase menu reads**
+   - Read shared menu periods/items using the publishable key.
+5. **Add recommendation/logging**
+   - Show remaining macros.
+   - Log meals locally first.
+6. **Add sync/retry**
+   - Queue failed Supabase writes.
+   - Retry after restart/power-saving.
+7. **Add Play Store and widget work**
+   - Only after core logging is reliable.
+
+## MVP auth caveat
+
+The first test flow uses last name plus DOB and "Remember my device." This is
+not secure identity authentication and is intended only for controlled MVP
+testing. Before Play Store release, replace it with verified Supabase Auth or
+another secure identity provider.
 
 ## UI visual direction
 
@@ -141,6 +198,8 @@ Required behavior:
 
 ### Phase 1: Android foundation
 
+Status: ⬜ Not started
+
 - Create Android project
 - Configure package name and signing
 - Configure environment-based Supabase URL/key
@@ -150,6 +209,8 @@ Required behavior:
 - Create the profile table integration
 
 ### Phase 2: Menu and recommendation
+
+Status: ⬜ Not started
 
 - Read shared menu periods/items
 - Cache only the active period
@@ -161,6 +222,8 @@ Required behavior:
 
 ### Phase 3: Fast meal logging
 
+Status: ⬜ Not started
+
 - Add item and serving controls
 - Implement log plate
 - Implement undo
@@ -170,6 +233,8 @@ Required behavior:
 - Retry using WorkManager
 
 ### Phase 4: Profile and personalization
+
+Status: ⬜ Not started
 
 - Onboarding
 - Measurements
@@ -183,6 +248,8 @@ Required behavior:
 
 ### Phase 5: Resilience and testing
 
+Status: ⬜ Not started
+
 - App restart tests
 - Offline logging tests
 - Duplicate upload tests
@@ -195,6 +262,8 @@ Required behavior:
 - Malformed API response tests
 
 ### Phase 6: Store readiness
+
+Status: ⬜ Not started
 
 - App icon
 - Adaptive icon
@@ -210,6 +279,8 @@ Required behavior:
 - Production rollout
 
 ### Phase 7: Widget
+
+Status: ⬜ Not started
 
 - Show next meal
 - Show recommended plate
