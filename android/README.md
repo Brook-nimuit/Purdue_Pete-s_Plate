@@ -9,6 +9,7 @@ Auth/identity verification before a store release.
 
 - Android Studio Ladybug or newer, or Android SDK Platform 35 and Build Tools.
 - JDK 21.
+- Android Emulator package from Android Studio SDK Manager if using an emulator.
 - A phone in Developer mode with USB debugging, or an emulator.
 - A Supabase project URL and publishable (anon) key.
 
@@ -19,6 +20,11 @@ Auth/identity verification before a store release.
    `supabasePublishableKey`. Keep the publishable key only; never use a
    `service_role`/secret key in the app.
 3. Open `android/` in Android Studio and allow Gradle sync.
+
+If Android Studio reports "The Android Emulator is not installed" or
+"SDK emulator directory is missing," open **Tools -> SDK Manager -> SDK Tools**
+and install **Android Emulator**. A physical phone is also enough for testing;
+the emulator is not required.
 
 The wrapper bootstrap downloads the official Gradle wrapper JAR if it is absent.
 For reproducible wrapper use, Android Studio can run `gradle wrapper` after
