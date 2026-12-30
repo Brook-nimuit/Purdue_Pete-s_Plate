@@ -75,7 +75,8 @@ fun PurduePlateApp(repository: AppRepository) {
             CreateProfileDialog(
                 onDismiss = { showCreateProfile = false },
                 onCreate = { lastName, dob ->
-                    profile = repository.createProfile(lastName, dob)
+                    val created = repository.createProfile(lastName, dob)
+                    profile = created
                     showCreateProfile = false
                 }
             )
@@ -151,6 +152,7 @@ private fun CreateProfileDialog(
 ) {
     var lastName by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -160,6 +162,10 @@ private fun CreateProfileDialog(
                 OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") })
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(dob, { dob = it }, label = { Text("DOB (YYYY-MM-DD)") })
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                }
                 Text("Stored only on this device. Replace with real auth before release.",
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -167,7 +173,15 @@ private fun CreateProfileDialog(
         confirmButton = {
             Button(
                 enabled = lastName.isNotBlank() && Regex("\\d{4}-\\d{2}-\\d{2}").matches(dob),
-                onClick = { scope.launch { onCreate(lastName, dob) } }
+                onClick = {
+                    scope.launch {
+                        try {
+                            onCreate(lastName.trim(), dob.trim())
+                        } catch (exception: Exception) {
+                            error = "Could not save profile: ${exception.message}"
+                        }
+                    }
+                }
             ) { Text("Create") }
         },
         dismissButton = { Button(onClick = onDismiss) { Text("Cancel") } }
