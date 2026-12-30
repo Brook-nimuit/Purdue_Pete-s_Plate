@@ -24,4 +24,5 @@ public class AuthPolicyTest {
         assertTrue(AuthPolicy.INSTANCE.requiresLogin(false, true));
         assertTrue(AuthPolicy.INSTANCE.requiresLogin(false, false));
     }
+
 }

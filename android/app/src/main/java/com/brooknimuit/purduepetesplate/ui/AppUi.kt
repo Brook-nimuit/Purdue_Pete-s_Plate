@@ -117,6 +117,13 @@ private fun LoginScreen(
         Text("MVP testing only. This is not production identity authentication.",
             color = Color.DarkGray)
         Spacer(Modifier.height(24.dp))
+        if (!profileExists) {
+            Text(
+                "Create a local test profile before logging in.",
+                color = Color.DarkGray
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         Spacer(Modifier.height(12.dp))
@@ -135,7 +142,9 @@ private fun LoginScreen(
                     error = if (onLogin(lastName, dob)) "" else "No matching local profile."
                 }
             },
-            enabled = profileExists,
+            enabled = profileExists &&
+                lastName.trim().isNotEmpty() &&
+                Regex("\\d{4}-\\d{2}-\\d{2}").matches(dob.trim()),
             modifier = Modifier.fillMaxWidth()
         ) { Text("Log in") }
         Spacer(Modifier.height(8.dp))
