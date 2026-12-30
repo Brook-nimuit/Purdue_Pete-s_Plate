@@ -1,5 +1,11 @@
 venv/
 
+# Android local configuration and build artifacts
+android/local.properties
+android/.gradle/
+android/app/build/
+android/build/
+
 # Local environment files
 .env
 .env.*

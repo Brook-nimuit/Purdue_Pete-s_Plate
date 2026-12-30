@@ -1,0 +1,5 @@
+# Copy to local.properties (which is gitignored) and fill in values.
+# Use ONLY the Supabase publishable/anon key. Never put a secret/service_role key here.
+sdk.dir=C:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+supabaseUrl=https://YOUR_PROJECT.supabase.co
+supabasePublishableKey=YOUR_PUBLISHABLE_KEY
