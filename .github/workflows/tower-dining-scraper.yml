@@ -42,7 +42,10 @@ jobs:
           MENU_DATE: ${{ inputs.menu_date }}
           PERIOD: ${{ inputs.period }}
         run: |
-          args=(--write-supabase --scheduled-only)
+          args=(--write-supabase)
           if [ -n "$MENU_DATE" ]; then args+=(--date "$MENU_DATE"); fi
           if [ -n "$PERIOD" ]; then args+=(--period "$PERIOD"); fi
+          if [ -z "$MENU_DATE" ] && [ -z "$PERIOD" ]; then
+            args+=(--scheduled-only)
+          fi
           python pyscripts/scraper.py "${args[@]}"
