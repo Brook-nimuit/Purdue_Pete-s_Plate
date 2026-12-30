@@ -50,7 +50,6 @@ import java.time.ZoneId
 fun PurduePlateApp(repository: AppRepository) {
     val rememberDevice by repository.preferences.rememberDevice.collectAsState(false)
     val sessionActive by repository.preferences.sessionActive.collectAsState(false)
-    var showCreateProfile by mutableStateOf(false)
     var profile by remember { mutableStateOf<LocalProfileEntity?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -63,7 +62,9 @@ fun PurduePlateApp(repository: AppRepository) {
             profileExists = profile != null,
             rememberDevice = rememberDevice,
             onRememberChange = { scope.launch { repository.preferences.setRememberDevice(it) } },
-            onCreateProfile = { showCreateProfile = true },
+            onCreateProfile = { lastName, dob ->
+                profile = repository.createProfile(lastName, dob)
+            },
             onLogin = { lastName, dob ->
                 if (repository.authenticate(lastName, dob)) {
                     repository.preferences.setSessionActive(true)
@@ -71,16 +72,6 @@ fun PurduePlateApp(repository: AppRepository) {
                 } else false
             }
         )
-        if (showCreateProfile) {
-            CreateProfileDialog(
-                onDismiss = { showCreateProfile = false },
-                onCreate = { lastName, dob ->
-                    val created = repository.createProfile(lastName, dob)
-                    profile = created
-                    showCreateProfile = false
-                }
-            )
-        }
     } else {
         HomeScreen(
             repository = repository,
@@ -96,7 +87,7 @@ private fun LoginScreen(
     profileExists: Boolean,
     rememberDevice: Boolean,
     onRememberChange: (Boolean) -> Unit,
-    onCreateProfile: () -> Unit,
+    onCreateProfile: suspend (String, String) -> Unit,
     onLogin: suspend (String, String) -> Boolean
 ) {
     var lastName by remember { mutableStateOf("") }
@@ -148,53 +139,24 @@ private fun LoginScreen(
             modifier = Modifier.fillMaxWidth()
         ) { Text("Log in") }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onCreateProfile, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = {
+                scope.launch {
+                    try {
+                        onCreateProfile(lastName.trim(), dob.trim())
+                        error = ""
+                    } catch (exception: Exception) {
+                        error = "Could not save profile: ${exception.message}"
+                    }
+                }
+            },
+            enabled = lastName.trim().isNotEmpty() &&
+                Regex("\\d{4}-\\d{2}-\\d{2}").matches(dob.trim()),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text(if (profileExists) "Replace local test profile" else "Create local test profile")
         }
     }
-}
-
-@Composable
-private fun CreateProfileDialog(
-    onDismiss: () -> Unit,
-    onCreate: suspend (String, String) -> Unit
-) {
-    var lastName by remember { mutableStateOf("") }
-    var dob by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Create local test profile") },
-        text = {
-            Column {
-                OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") })
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(dob, { dob = it }, label = { Text("DOB (YYYY-MM-DD)") })
-                if (error.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(error, color = MaterialTheme.colorScheme.error)
-                }
-                Text("Stored only on this device. Replace with real auth before release.",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = lastName.isNotBlank() && Regex("\\d{4}-\\d{2}-\\d{2}").matches(dob),
-                onClick = {
-                    scope.launch {
-                        try {
-                            onCreate(lastName.trim(), dob.trim())
-                        } catch (exception: Exception) {
-                            error = "Could not save profile: ${exception.message}"
-                        }
-                    }
-                }
-            ) { Text("Create") }
-        },
-        dismissButton = { Button(onClick = onDismiss) { Text("Cancel") } }
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

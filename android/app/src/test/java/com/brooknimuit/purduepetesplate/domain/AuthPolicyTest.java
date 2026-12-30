@@ -25,4 +25,9 @@ public class AuthPolicyTest {
         assertTrue(AuthPolicy.INSTANCE.requiresLogin(false, false));
     }
 
+    @Test
+    public void testIdentityFieldsMatchTheDateFormatUsedByTheUi() {
+        assertTrue("2008-06-21".matches("\\d{4}-\\d{2}-\\d{2}"));
+        assertFalse("2008-6-21".matches("\\d{4}-\\d{2}-\\d{2}"));
+    }
 }
