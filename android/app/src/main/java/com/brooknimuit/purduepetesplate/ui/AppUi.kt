@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.brooknimuit.purduepetesplate.data.AppRepository
 import com.brooknimuit.purduepetesplate.data.LocalProfileEntity
 import com.brooknimuit.purduepetesplate.data.MenuItemEntity
+import com.brooknimuit.purduepetesplate.data.MealLogEntity
 import com.brooknimuit.purduepetesplate.domain.AuthPolicy
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -166,6 +167,7 @@ private fun HomeScreen(repository: AppRepository, onLogout: () -> Unit) {
     val logs by repository.logsToday.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val today = LocalDate.now(AppRepository.PURDUE_ZONE).toString()
+    var lastLoggedId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(today) {
         state = state.copy(loading = true)
@@ -208,19 +210,35 @@ private fun HomeScreen(repository: AppRepository, onLogout: () -> Unit) {
                     MacroCard("Fat", fat, profile?.targetFat ?: 70.0)
                 }
                 item {
+                    ProfileEditor(state.profile) { profile ->
+                        scope.launch { state = state.copy(profile = repository.saveProfile(profile)) }
+                    }
+                }
+                item {
                     Text("RECOMMENDED", style = MaterialTheme.typography.labelLarge,
                         color = PurdueGoldStrong, fontWeight = FontWeight.Bold)
                     Text("Tap a menu item to log one serving.", color = Color.DarkGray)
                 }
-                items(state.items.take(6)) { item ->
-                    MenuItemCard(item) {
-                        scope.launch { repository.logItem(item) }
+                items(recommendedItems(state.items, state.profile, logs)) { item ->
+                    MenuItemCard(item) { servings ->
+                        scope.launch {
+                            repository.logItem(item, servings)
+                            lastLoggedId = item.id
+                        }
                     }
                 }
                 item {
                     Divider(Modifier.padding(vertical = 8.dp))
                     Text("TODAY'S LOG", style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold)
+                    lastLoggedId?.let {
+                        Button(onClick = {
+                            scope.launch {
+                                logs.lastOrNull()?.let { log -> repository.deleteLog(log.id) }
+                                lastLoggedId = null
+                            }
+                        }) { Text("Undo last log") }
+                    }
                 }
                 items(logs) { log ->
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -261,14 +279,100 @@ private fun MacroCard(label: String, used: Double, target: Double) {
 }
 
 @Composable
-private fun MenuItemCard(item: MenuItemEntity, onLog: () -> Unit) {
+private fun MenuItemCard(item: MenuItemEntity, onLog: (Double) -> Unit) {
+    var servings by remember { mutableStateOf("1") }
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(item.name, fontWeight = FontWeight.Bold)
                 Text("${item.calories.toInt()} cal • P ${item.protein.toInt()}g • C ${item.carbs.toInt()}g • F ${item.fat.toInt()}g")
             }
-            Button(onClick = onLog) { Text("Log") }
+            OutlinedTextField(
+                servings,
+                { servings = it },
+                label = { Text("Servings") },
+                modifier = Modifier.weight(0.55f),
+                singleLine = true
+            )
+            Spacer(Modifier.padding(4.dp))
+            Button(onClick = { onLog(servings.toDoubleOrNull() ?: 1.0) }) { Text("Log") }
+        }
+    }
+}
+
+private fun recommendedItems(
+    items: List<MenuItemEntity>,
+    profile: LocalProfileEntity?,
+    logs: List<MealLogEntity>
+): List<MenuItemEntity> {
+    val remainingCalories = (profile?.targetCalories ?: 2200.0) -
+        logs.sumOf { it.calories }
+    val proteinRemaining = (profile?.targetProtein ?: 140.0) -
+        logs.sumOf { it.protein }
+    val goal = profile?.goal ?: "maintain"
+    val proteinWeight = if (goal == "bulk") 1.4 else 1.2
+    return items.sortedByDescending { item ->
+        val calorieFit = 1.0 - kotlin.math.abs(item.calories - remainingCalories.coerceAtMost(700.0)) / 700.0
+        calorieFit + item.protein / 10.0 * proteinWeight
+    }.take(6)
+}
+
+@Composable
+private fun ProfileEditor(profile: LocalProfileEntity?, onSave: (LocalProfileEntity) -> Unit) {
+    val source = profile ?: LocalProfileEntity(lastName = "", dobIso = "")
+    var weight by remember(source) { mutableStateOf(source.weightLbs.toString()) }
+    var height by remember(source) { mutableStateOf(source.heightIn.toString()) }
+    var age by remember(source) { mutableStateOf(source.age.toString()) }
+    var goal by remember(source) { mutableStateOf(source.goal) }
+    var meals by remember(source) { mutableStateOf(source.mealsPerDay.toString()) }
+    var calories by remember(source) { mutableStateOf(source.targetCalories.toString()) }
+    var protein by remember(source) { mutableStateOf(source.targetProtein.toString()) }
+    var carbs by remember(source) { mutableStateOf(source.targetCarbs.toString()) }
+    var fat by remember(source) { mutableStateOf(source.targetFat.toString()) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("PROFILE & MACRO TARGETS", style = MaterialTheme.typography.labelLarge,
+                color = PurdueGoldStrong, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(weight, { weight = it }, label = { Text("Weight lb") },
+                    modifier = Modifier.weight(1f))
+                OutlinedTextField(height, { height = it }, label = { Text("Height in") },
+                    modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(age, { age = it }, label = { Text("Age") },
+                    modifier = Modifier.weight(1f))
+                OutlinedTextField(meals, { meals = it }, label = { Text("Meals/day") },
+                    modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(goal, { goal = it }, label = { Text("Goal: cut/bulk/maintain") },
+                modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(calories, { calories = it }, label = { Text("Calories") },
+                    modifier = Modifier.weight(1f))
+                OutlinedTextField(protein, { protein = it }, label = { Text("Protein g") },
+                    modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(carbs, { carbs = it }, label = { Text("Carbs g") },
+                    modifier = Modifier.weight(1f))
+                OutlinedTextField(fat, { fat = it }, label = { Text("Fat g") },
+                    modifier = Modifier.weight(1f))
+            }
+            Button(onClick = {
+                onSave(source.copy(
+                    weightLbs = weight.toDoubleOrNull() ?: source.weightLbs,
+                    heightIn = height.toDoubleOrNull() ?: source.heightIn,
+                    age = age.toIntOrNull() ?: source.age,
+                    goal = goal.trim().lowercase().takeIf { it in setOf("cut", "bulk", "maintain") }
+                        ?: "maintain",
+                    mealsPerDay = (meals.toIntOrNull() ?: source.mealsPerDay).coerceIn(1, 10),
+                    targetCalories = (calories.toDoubleOrNull() ?: source.targetCalories).coerceAtLeast(0.0),
+                    targetProtein = (protein.toDoubleOrNull() ?: source.targetProtein).coerceAtLeast(0.0),
+                    targetCarbs = (carbs.toDoubleOrNull() ?: source.targetCarbs).coerceAtLeast(0.0),
+                    targetFat = (fat.toDoubleOrNull() ?: source.targetFat).coerceAtLeast(0.0)
+                ))
+            }) { Text("Save profile") }
         }
     }
 }

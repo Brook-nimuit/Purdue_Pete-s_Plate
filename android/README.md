@@ -53,6 +53,13 @@ preferences locally. Supabase menu reads are anonymous shared reads through
 the publishable key. If configuration is absent or network fails, the app
 shows a clear offline/closed state and may use cached menu data.
 
+The MVP profile also stores measurements, goal, meals-per-day, and editable
+macro targets. Menu items support serving quantities, one-tap remove/undo,
+goal-aware recommendations, and immediate remaining-macro recalculation.
+Meal inserts are recorded in a durable local sync outbox with retry metadata.
+Because this testing flow intentionally has no production identity, remote
+meal writes remain deferred until secure authenticated sync is enabled.
+
 ## Tests
 
 ```powershell
@@ -60,8 +67,10 @@ shows a clear offline/closed state and may use cached menu data.
 ```
 
 Tests cover case-insensitive last-name matching and remembered-device login
-policy. Instrumented device testing is still required for Compose navigation,
-DataStore, Room, and actual USB debugging.
+policy. The Unicode OneDrive path can break Gradle test discovery in some
+tooling; run tests from an ASCII copy when that occurs. Instrumented device
+testing is still required for Compose navigation, DataStore, Room, and actual
+USB debugging.
 
 ## Store-release warning
 

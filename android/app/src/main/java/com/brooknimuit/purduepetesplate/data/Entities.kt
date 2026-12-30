@@ -8,6 +8,13 @@ data class LocalProfileEntity(
     @PrimaryKey val id: Int = 1,
     val lastName: String,
     val dobIso: String,
+    val weightLbs: Double = 160.0,
+    val heightIn: Double = 68.0,
+    val age: Int = 25,
+    val goal: String = "maintain",
+    val mealsPerDay: Int = 3,
+    val activityFactor: Double = 1.375,
+    val calorieAdjustment: Double = 0.0,
     val targetCalories: Double = 2200.0,
     val targetProtein: Double = 140.0,
     val targetCarbs: Double = 250.0,
@@ -47,5 +54,16 @@ data class MealLogEntity(
     val protein: Double,
     val carbs: Double,
     val fat: Double,
+    val servings: Double = 1.0,
+    val syncState: String = "pending",
     val loggedAtEpochMillis: Long
+)
+
+@Entity(tableName = "sync_outbox")
+data class SyncOutboxEntity(
+    @PrimaryKey val logId: String,
+    val operation: String,
+    val attempts: Int = 0,
+    val nextAttemptEpochMillis: Long = 0,
+    val lastError: String = ""
 )

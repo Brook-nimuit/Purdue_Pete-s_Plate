@@ -198,7 +198,7 @@ Required behavior:
 
 ### Phase 1: Android foundation
 
-Status: ⬜ Not started
+Status: ✅ Implemented MVP
 
 - Create Android project
 - Configure package name and signing
@@ -210,7 +210,7 @@ Status: ⬜ Not started
 
 ### Phase 2: Menu and recommendation
 
-Status: ⬜ Not started
+Status: ✅ Implemented MVP
 
 - Read shared menu periods/items
 - Cache only the active period
@@ -222,7 +222,7 @@ Status: ⬜ Not started
 
 ### Phase 3: Fast meal logging
 
-Status: ⬜ Not started
+Status: ✅ Implemented MVP
 
 - Add item and serving controls
 - Implement log plate
@@ -234,7 +234,7 @@ Status: ⬜ Not started
 
 ### Phase 4: Profile and personalization
 
-Status: ⬜ Not started
+Status: ✅ Implemented MVP
 
 - Onboarding
 - Measurements
@@ -248,7 +248,7 @@ Status: ⬜ Not started
 
 ### Phase 5: Resilience and testing
 
-Status: ⬜ Not started
+Status: 🟡 Partial (local outbox and retry markers; authenticated remote sync pending)
 
 - App restart tests
 - Offline logging tests

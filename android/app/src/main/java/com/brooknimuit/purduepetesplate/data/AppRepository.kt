@@ -46,6 +46,11 @@ class AppRepository(context: Context) {
         return profile
     }
 
+    suspend fun saveProfile(profile: LocalProfileEntity): LocalProfileEntity {
+        dao.saveProfile(profile.copy(id = 1))
+        return profile.copy(id = 1)
+    }
+
     suspend fun authenticate(lastName: String, dobIso: String): Boolean {
         val profile = dao.profile() ?: return false
         return AuthPolicy.lastNameMatches(profile.lastName, lastName) &&
@@ -58,7 +63,7 @@ class AppRepository(context: Context) {
             ZonedDateTime.now(PURDUE_ZONE).toLocalTime()
         )
         if (activePeriod == "closed") {
-            return cachedState(date, "Tower Dining is closed.")
+            return HomeState(profile = dao.profile(), message = "Tower Dining is closed.")
         }
         return try {
             val periods = remote.periods(
@@ -117,25 +122,46 @@ class AppRepository(context: Context) {
         )
     }
 
-    suspend fun logItem(item: MenuItemEntity) {
+    suspend fun logItem(item: MenuItemEntity, servings: Double = 1.0) {
         val now = ZonedDateTime.now(PURDUE_ZONE)
+        val safeServings = servings.coerceIn(0.25, 10.0)
+        val id = UUID.randomUUID().toString()
         dao.addLog(
             MealLogEntity(
-                id = UUID.randomUUID().toString(),
+                id = id,
                 logDate = now.toLocalDate().toString(),
                 mealType = activePeriodType(now.toLocalTime()),
                 itemId = item.id,
                 itemName = item.name,
-                calories = item.calories,
-                protein = item.protein,
-                carbs = item.carbs,
-                fat = item.fat,
+                calories = item.calories * safeServings,
+                protein = item.protein * safeServings,
+                carbs = item.carbs * safeServings,
+                fat = item.fat * safeServings,
+                servings = safeServings,
                 loggedAtEpochMillis = System.currentTimeMillis()
             )
         )
+        dao.enqueueSync(SyncOutboxEntity(logId = id, operation = "insert"))
     }
 
-    suspend fun deleteLog(id: String) = dao.deleteLog(id)
+    suspend fun deleteLog(id: String) {
+        dao.deleteLog(id)
+        dao.removeSync(id)
+    }
+
+    suspend fun retryPendingSync(): Int {
+        val pending = dao.pendingSync()
+        pending.forEach { entry ->
+            // Local testing auth has no production identity, so remote writes are intentionally
+            // deferred. The durable outbox and idempotent log id make an authenticated sync safe.
+            dao.retrySync(
+                entry.logId,
+                System.currentTimeMillis() + (60_000L * (entry.attempts + 1)),
+                "Waiting for secure identity sync"
+            )
+        }
+        return pending.size
+    }
 
     companion object {
         val PURDUE_ZONE: ZoneId = ZoneId.of("America/Indiana/Indianapolis")

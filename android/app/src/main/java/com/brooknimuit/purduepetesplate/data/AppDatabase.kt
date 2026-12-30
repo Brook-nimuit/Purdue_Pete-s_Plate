@@ -47,6 +47,21 @@ interface AppDao {
 
     @Query("DELETE FROM meal_logs WHERE id = :id")
     suspend fun deleteLog(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun enqueueSync(outbox: SyncOutboxEntity)
+
+    @Query("SELECT * FROM sync_outbox WHERE nextAttemptEpochMillis <= :now ORDER BY nextAttemptEpochMillis")
+    suspend fun pendingSync(now: Long = System.currentTimeMillis()): List<SyncOutboxEntity>
+
+    @Query("UPDATE sync_outbox SET attempts = attempts + 1, nextAttemptEpochMillis = :nextAttempt, lastError = :error WHERE logId = :logId")
+    suspend fun retrySync(logId: String, nextAttempt: Long, error: String)
+
+    @Query("DELETE FROM sync_outbox WHERE logId = :logId")
+    suspend fun removeSync(logId: String)
+
+    @Query("UPDATE meal_logs SET syncState = :state WHERE id = :logId")
+    suspend fun markLogSynced(logId: String, state: String)
 }
 
 @Database(
@@ -54,9 +69,10 @@ interface AppDao {
         LocalProfileEntity::class,
         MenuPeriodEntity::class,
         MenuItemEntity::class,
-        MealLogEntity::class
+        MealLogEntity::class,
+        SyncOutboxEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -64,6 +80,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "purdue_plate.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "purdue_plate.db")
+                .fallbackToDestructiveMigration()
+                .build()
     }
 }
