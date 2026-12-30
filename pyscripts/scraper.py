@@ -1,4 +1,5 @@
 from curl_cffi import requests
+import argparse
 import certifi
 import json
 import shutil
@@ -250,4 +251,27 @@ def write_menu_to_supabase(payload, period_id, client=None):
         client.table("menu_items").insert(rows).execute()
 
 if __name__ == "__main__":
-    fetch_menu()
+    parser = argparse.ArgumentParser(
+        description="Fetch and optionally share a Tower Dining menu."
+    )
+    parser.add_argument(
+        "--date",
+        dest="menu_date",
+        help="Menu date (YYYY-MM-DD); defaults to today's Purdue date.",
+    )
+    parser.add_argument(
+        "--period",
+        choices=MEAL_NAMES,
+        help="Meal period; defaults to the period active in Purdue time.",
+    )
+    parser.add_argument(
+        "--write-supabase",
+        action="store_true",
+        help="Also upsert the fetched menu into shared Supabase data.",
+    )
+    args = parser.parse_args()
+    fetch_menu(
+        menu_date=args.menu_date,
+        meal_type=args.period,
+        write_to_supabase=args.write_supabase,
+    )

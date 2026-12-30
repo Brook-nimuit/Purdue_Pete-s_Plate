@@ -62,6 +62,9 @@ The server scraper can now write shared menu data with
 `fetch_menu(..., write_to_supabase=True)`. This is opt-in so normal terminal
 testing remains local-only.
 
+Client apps can read the shared menu through `menu_reader.read_shared_menu`.
+It uses only `SUPABASE_PUBLISHABLE_KEY`; the server secret key is never loaded.
+
 ## Shared menu architecture
 
 The menu should be scraped once per active period, not once per user.

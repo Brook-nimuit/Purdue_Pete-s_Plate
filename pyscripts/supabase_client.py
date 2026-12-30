@@ -38,13 +38,18 @@ def _project_url(url):
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
-def get_supabase_client():
-    """Create a server-only client from the scraper's protected env file."""
+def _load_values():
     values = {}
     for env_file in ENV_FILES:
         if env_file.exists():
             values = _read_env_file(env_file)
             break
+    return values
+
+
+def get_supabase_client():
+    """Create a server-only client from the scraper's protected env file."""
+    values = _load_values()
 
     url = os.environ.get("SUPABASE_URL") or values.get("SUPABASE_URL")
     secret_key = (
@@ -70,4 +75,35 @@ def get_supabase_client():
     return create_client(
         _project_url(url),
         secret_key,
+    )
+
+
+def get_supabase_public_client():
+    """Create a client using the publishable key for menu reads."""
+    values = _load_values()
+
+    url = os.environ.get("SUPABASE_URL") or values.get("SUPABASE_URL")
+    publishable_key = (
+        os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+        or values.get("SUPABASE_PUBLISHABLE_KEY")
+    )
+    missing = [
+        key
+        for key, value in (
+            ("SUPABASE_URL", url),
+            ("SUPABASE_PUBLISHABLE_KEY", publishable_key),
+        )
+        if not value
+    ]
+    if missing:
+        raise RuntimeError(
+            "Missing client Supabase values: "
+            + ", ".join(missing)
+        )
+
+    from supabase import create_client
+
+    return create_client(
+        _project_url(url),
+        publishable_key,
     )

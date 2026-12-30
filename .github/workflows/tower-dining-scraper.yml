@@ -1,0 +1,47 @@
+name: Scheduled Tower Dining scraper
+
+on:
+  schedule:
+    # Purdue's 07:00, 11:00, and 16:00 boundaries in standard time (UTC-5).
+    - cron: "0 12,16,21 * * *"
+  workflow_dispatch:
+    inputs:
+      menu_date:
+        description: "Menu date (YYYY-MM-DD); omit for Purdue today's date"
+        required: false
+        type: string
+      period:
+        description: "Meal period"
+        required: false
+        default: ""
+        type: choice
+        options:
+          - ""
+          - breakfast
+          - lunch
+          - dinner
+
+permissions:
+  contents: read
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Fetch and share Tower Dining menu
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          MENU_DATE: ${{ inputs.menu_date }}
+          PERIOD: ${{ inputs.period }}
+        run: |
+          args=(--write-supabase)
+          if [ -n "$MENU_DATE" ]; then args+=(--date "$MENU_DATE"); fi
+          if [ -n "$PERIOD" ]; then args+=(--period "$PERIOD"); fi
+          python pyscripts/scraper.py "${args[@]}"
