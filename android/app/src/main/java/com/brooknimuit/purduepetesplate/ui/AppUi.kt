@@ -14,14 +14,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,6 +48,7 @@ import com.brooknimuit.purduepetesplate.data.AppRepository
 import com.brooknimuit.purduepetesplate.data.LocalProfileEntity
 import com.brooknimuit.purduepetesplate.data.MenuItemEntity
 import com.brooknimuit.purduepetesplate.data.MealLogEntity
+import com.brooknimuit.purduepetesplate.domain.AuthPolicy
 import com.brooknimuit.purduepetesplate.domain.MacroTargetCalculator
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -51,6 +57,8 @@ import java.time.LocalDate
 fun PurduePlateApp(repository: AppRepository) {
     var profile by remember { mutableStateOf<LocalProfileEntity?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    val rememberDevice by repository.preferences.rememberDevice.collectAsState(false)
+    val sessionActive by repository.preferences.sessionActive.collectAsState(false)
 
     LaunchedEffect(Unit) {
         profile = repository.profile()
@@ -65,10 +73,26 @@ fun PurduePlateApp(repository: AppRepository) {
         ) {
             CircularProgressIndicator()
         }
-    } else if (profile == null) {
-        ProfileSetupScreen(
+    } else if (profile == null || AuthPolicy.requiresLogin(rememberDevice, sessionActive)) {
+        AccountScreen(
+            profileExists = profile != null,
+            onAuthenticate = { lastName, dobIso, remember ->
+                val authenticated = repository.authenticate(lastName, dobIso)
+                if (authenticated) {
+                    repository.preferences.setRememberDevice(remember)
+                    repository.preferences.setSessionActive(true)
+                }
+                authenticated
+            },
+            onCreate = { lastName, dobIso ->
+                profile = repository.createProfile(lastName, dobIso)
+                repository.preferences.setSessionActive(true)
+            }
+        )
+    } else if (!AuthPolicy.profileComplete(profile)) {
+        OnboardingScreen(
             onSave = { savedProfile ->
-                profile = repository.saveProfile(savedProfile)
+                profile = repository.saveProfile(savedProfile.copy(onboardingComplete = true))
             }
         )
     } else {
@@ -81,9 +105,75 @@ fun PurduePlateApp(repository: AppRepository) {
 }
 
 @Composable
-private fun ProfileSetupScreen(onSave: suspend (LocalProfileEntity) -> Unit) {
+private fun AccountScreen(
+    profileExists: Boolean,
+    onAuthenticate: suspend (String, String, Boolean) -> Boolean,
+    onCreate: suspend (String, String) -> Unit
+) {
     val scope = rememberCoroutineScope()
+    var creating by remember { mutableStateOf(!profileExists) }
+    var lastName by remember { mutableStateOf("") }
+    var dobIso by remember { mutableStateOf("") }
+    var rememberDevice by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
 
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(Color.White).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        item {
+            Text("PURDUE PETE'S PLATE", style = MaterialTheme.typography.labelLarge,
+                color = PurdueGoldStrong, fontWeight = FontWeight.Black)
+            Text(if (creating) "Create account" else "Welcome back",
+                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        }
+        item {
+            if (!profileExists) {
+                Text("Please create an account", color = Color.Red, fontWeight = FontWeight.Bold)
+            }
+            OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(dobIso, { dobIso = it }, label = { Text("DOB (YYYY-MM-DD)") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+        item {
+            if (!creating) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(rememberDevice, { rememberDevice = it })
+                    Text("Remember this device")
+                }
+            }
+            Button(
+                onClick = {
+                    scope.launch {
+                        error = ""
+                        if (creating) {
+                            onCreate(lastName.trim(), dobIso.trim())
+                        } else if (!onAuthenticate(lastName.trim(), dobIso.trim(), rememberDevice)) {
+                            error = "We couldn't find that account."
+                        }
+                    }
+                },
+                enabled = lastName.trim().isNotBlank() &&
+                    Regex("\\d{4}-\\d{2}-\\d{2}").matches(dobIso.trim()),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (creating) "Create account" else "Login") }
+            if (profileExists) {
+                Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Create a different account")
+                }
+            }
+            error.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color.Red)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingScreen(onSave: suspend (LocalProfileEntity) -> Unit) {
+    val scope = rememberCoroutineScope()
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(Color.White).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -130,97 +220,125 @@ private fun HomeScreen(
     val scope = rememberCoroutineScope()
     val today = repository.purdueNow().toLocalDate().toString()
     var lastLoggedId by remember { mutableStateOf<String?>(null) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var destination by remember { mutableStateOf("Home") }
+    val drawerState = androidx.compose.material3.rememberDrawerState(
+        androidx.compose.material3.DrawerValue.Closed
+    )
 
     LaunchedEffect(today) {
         state = state.copy(loading = true)
         state = repository.refreshMenu(today).copy(logs = logs)
     }
+    LaunchedEffect(drawerOpen) {
+        if (drawerOpen) drawerState.open() else drawerState.close()
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Purdue Pete's Plate") }
-            )
-        }
-    ) { padding ->
-        if (state.loading) {
-            Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                CircularProgressIndicator()
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = drawerOpen,
+        drawerContent = {
+            ModalDrawerSheet {
+                Text("Purdue Pete's Plate", modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.titleLarge)
+                listOf("Home", "Profile", "Settings", "Logged Meals", "My Week").forEach { label ->
+                    NavigationDrawerItem(
+                        label = { Text(label) },
+                        selected = destination == label,
+                        onClick = {
+                            destination = label
+                            drawerOpen = false
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
             }
-        } else {
-            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    Text("ACTIVE MEAL", style = MaterialTheme.typography.labelLarge,
-                        color = PurdueGoldStrong, fontWeight = FontWeight.Bold)
-                    Text(state.period?.periodType?.replaceFirstChar { it.uppercase() } ?: "Closed",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold)
-                    state.message.takeIf { it.isNotEmpty() }?.let { Text(it) }
-                }
-                item {
-                    val profile = state.profile
-                    val calories = logs.sumOf { it.calories }
-                    val protein = logs.sumOf { it.protein }
-                    val carbs = logs.sumOf { it.carbs }
-                    val fat = logs.sumOf { it.fat }
-                    MacroCard("Calories", calories, profile?.targetCalories ?: 2200.0)
-                    MacroCard("Protein", protein, profile?.targetProtein ?: 140.0)
-                    MacroCard("Carbs", carbs, profile?.targetCarbs ?: 250.0)
-                    MacroCard("Fat", fat, profile?.targetFat ?: 70.0)
-                }
-                item {
-                    ProfileEditor(state.profile) { profile ->
-                        scope.launch {
-                            val savedProfile = repository.saveProfile(profile)
-                            state = state.copy(profile = savedProfile)
-                            onProfileSaved(savedProfile)
-                        }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(destination) },
+                    navigationIcon = {
+                        IconButton(onClick = { drawerOpen = true }) { Text("☰") }
                     }
+                )
+            }
+        ) { padding ->
+            if (state.loading) {
+                Column(Modifier.fillMaxSize().padding(padding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    CircularProgressIndicator()
                 }
-                item {
-                    Text("RECOMMENDED", style = MaterialTheme.typography.labelLarge,
-                        color = PurdueGoldStrong, fontWeight = FontWeight.Bold)
-                    Text("Tap a menu item to log one serving.", color = Color.DarkGray)
-                }
-                items(recommendedItems(state.items, state.profile, logs)) { item ->
-                    MenuItemCard(item) { servings ->
-                        scope.launch {
-                            repository.logItem(item, servings)
-                            lastLoggedId = item.id
-                        }
-                    }
-                }
-                item {
-                    Divider(Modifier.padding(vertical = 8.dp))
-                    Text("TODAY'S LOG", style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold)
-                    lastLoggedId?.let {
-                        Button(onClick = {
+            } else when (destination) {
+                "Profile" -> LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                    item {
+                        ProfileEditor(state.profile) { profile ->
                             scope.launch {
-                                logs.lastOrNull()?.let { log -> repository.deleteLog(log.id) }
-                                lastLoggedId = null
-                            }
-                        }) { Text("Undo last log") }
-                    }
-                }
-                items(logs) { log ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(log.itemName, fontWeight = FontWeight.Bold)
-                                Text("${log.calories.toInt()} cal • ${log.protein.toInt()}g protein")
-                            }
-                            Button(onClick = { scope.launch { repository.deleteLog(log.id) } }) {
-                                Text("Remove")
+                                val savedProfile = repository.saveProfile(profile)
+                                state = state.copy(profile = savedProfile)
+                                onProfileSaved(savedProfile)
                             }
                         }
                     }
                 }
-                item {
-                    Text("Shared Supabase menu read uses only the publishable key.",
-                        style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                "Settings" -> Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                    Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                    Text("Under construction")
+                }
+                "Logged Meals" -> LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { Text("TODAY'S LOG", style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold) }
+                    items(logs) { log ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(log.itemName, fontWeight = FontWeight.Bold)
+                                    Text("${log.calories.toInt()} cal • ${log.protein.toInt()}g protein")
+                                }
+                                Button(onClick = { scope.launch { repository.deleteLog(log.id) } }) {
+                                    Text("Remove")
+                                }
+                            }
+                        }
+                    }
+                }
+                "My Week" -> Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                    Text("My Week", style = MaterialTheme.typography.headlineSmall)
+                    Text("Weekly summaries are coming soon.")
+                }
+                else -> LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Text("RECOMMENDED", style = MaterialTheme.typography.labelLarge,
+                            color = PurdueGoldStrong, fontWeight = FontWeight.Bold)
+                        Text("Tap a menu item to log one serving.", color = Color.DarkGray)
+                    }
+                    items(recommendedItems(state.items, state.profile, logs)) { item ->
+                        MenuItemCard(item) { servings ->
+                            scope.launch {
+                                repository.logItem(item, servings)
+                                lastLoggedId = item.id
+                            }
+                        }
+                    }
+                    item {
+                        val profile = state.profile
+                        val calories = logs.sumOf { it.calories }
+                        val protein = logs.sumOf { it.protein }
+                        val carbs = logs.sumOf { it.carbs }
+                        val fat = logs.sumOf { it.fat }
+                        MacroCard("Calories", calories, profile?.targetCalories ?: 2200.0)
+                        MacroCard("Protein", protein, profile?.targetProtein ?: 140.0)
+                        MacroCard("Carbs", carbs, profile?.targetCarbs ?: 250.0)
+                        MacroCard("Fat", fat, profile?.targetFat ?: 70.0)
+                    }
+                    item {
+                        Text("Shared Supabase menu read uses only the publishable key.",
+                            style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    }
                 }
             }
         }
