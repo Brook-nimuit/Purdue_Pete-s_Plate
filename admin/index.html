@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Purdue Pete's Plate — Local Time Console</title>
+  <style>
+    :root { color-scheme: light; --gold:#cfb53b; --black:#171717; --muted:#666; --panel:#fff; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f4f2e8; color:var(--black); font:16px system-ui,sans-serif; }
+    main { width:min(920px,calc(100% - 32px)); margin:32px auto; }
+    header { margin-bottom:20px; }
+    h1,h2 { margin:.2em 0; }
+    .card { background:var(--panel); border:1px solid #d7d2b7; border-radius:14px; padding:20px; margin:14px 0; box-shadow:0 2px 12px #00000012; }
+    .notice { border-left:5px solid var(--gold); background:#fff9d8; padding:14px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    label { display:grid; gap:6px; font-weight:700; }
+    input,textarea,button { font:inherit; }
+    input,textarea { width:100%; border:1px solid #aaa; border-radius:8px; padding:11px; }
+    textarea { min-height:150px; font-family:ui-monospace,Consolas,monospace; }
+    .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    button { border:0; border-radius:8px; padding:11px 16px; cursor:pointer; font-weight:700; }
+    .primary { background:var(--gold); }
+    .secondary { background:#ddd; }
+    #status { min-height:24px; margin-top:14px; font-weight:700; }
+    code { overflow-wrap:anywhere; }
+    @media (max-width:600px) { .grid { grid-template-columns:1fr; } main { margin:16px auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Purdue Pete's Plate</h1>
+    <h2>Local admin time console</h2>
+    <p>No login. This is a static testing utility, not production authentication.</p>
+  </header>
+
+  <section class="card notice">
+    <strong>Important:</strong> browser localStorage and an Android app cannot directly share arbitrary
+    data across origins. This console saves settings here for its own UI and generates a configuration
+    payload. Copy that payload into the app's local override workflow described below.
+  </section>
+
+  <section class="card">
+    <h2>Simulated Purdue date/time</h2>
+    <div class="grid">
+      <label>Purdue date<input id="date" type="date" required></label>
+      <label>Purdue time<input id="time" type="time" step="60" required></label>
+    </div>
+    <div class="actions">
+      <button class="primary" id="set">Set simulated time</button>
+      <button class="secondary" id="reset">Reset to real Purdue time</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="card">
+    <h2>Android test configuration payload</h2>
+    <p>Zone: <code>America/Indiana/Indianapolis</code>. No secrets are included.</p>
+    <textarea id="payload" readonly aria-label="Android configuration payload"></textarea>
+    <div class="actions">
+      <button class="secondary" id="copy">Copy payload</button>
+      <button class="secondary" id="generate">Refresh payload</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Apply on Android</h2>
+    <p>The app reads the SharedPreferences key
+      <code>purdue_time_override/simulated_purdue_datetime</code>. Restart the app after changing it.
+      For a debug device, use Android Studio Device Explorer for
+      <code>/data/data/com.brooknimuit.purduepetesplate/shared_prefs/purdue_time_override.xml</code>,
+      or copy the generated ISO-8601 value into that key in an app-local debug workflow. The app
+      falls back to real Purdue time when the key is absent or invalid.</p>
+    <p><strong>Manual copy workflow:</strong> copy the payload, then paste its
+      <code>simulatedPurdueDateTime</code> ISO-8601 value into the app's local preference. The browser
+      cannot push it to the app. This console does not contain or transmit credentials.</p>
+  </section>
+</main>
+<script>
+  const STORAGE_KEY = "purduePetePlateAdminTime";
+  const zone = "America/Indiana/Indianapolis";
+  const dateInput = document.querySelector("#date");
+  const timeInput = document.querySelector("#time");
+  const status = document.querySelector("#status");
+  const payload = document.querySelector("#payload");
+
+  function savedConfig() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); }
+    catch { return null; }
+  }
+
+  function offsetFor(dateText, timeText) {
+    const [year, month, day] = dateText.split("-").map(Number);
+    const [hour, minute] = timeText.split(":").map(Number);
+    const instant = Date.UTC(year, month - 1, day, hour, minute);
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: zone,
+        year:"numeric", month:"2-digit", day:"2-digit",
+        hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+      }).formatToParts(instant).map(part => [part.type, part.value])
+    );
+    const zonedWall = Date.UTC(
+      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+      Number(parts.hour), Number(parts.minute)
+    );
+    const offsetMinutes = Math.round((zonedWall - instant) / 60000);
+    const sign = offsetMinutes >= 0 ? "+" : "-";
+    const absolute = Math.abs(offsetMinutes);
+    return `${sign}${String(Math.floor(absolute / 60)).padStart(2,"0")}:${String(absolute % 60).padStart(2,"0")}`;
+  }
+
+  function generatePayload() {
+    const date = dateInput.value;
+    const time = timeInput.value;
+    if (!date || !time) {
+      payload.value = "";
+      status.textContent = "Enter both a Purdue date and time.";
+      return null;
+    }
+    const offset = offsetFor(date,time);
+    const iso = `${date}T${time}:00${offset}[${zone}]`;
+    const result = {
+      schema: "purdue-pete-time-override/v1",
+      zone,
+      simulatedPurdueDateTime: iso
+    };
+    payload.value = JSON.stringify(result, null, 2);
+    return result;
+  }
+
+  document.querySelector("#set").addEventListener("click", () => {
+    const config = generatePayload();
+    if (!config) return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    status.textContent = `Saved locally for this browser: ${config.simulatedPurdueDateTime}`;
+  });
+
+  document.querySelector("#reset").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY);
+    dateInput.value = "";
+    timeInput.value = "";
+    payload.value = "";
+    status.textContent = "Reset saved browser setting. Android falls back to real Purdue time only after removing/clearing the app preference.";
+  });
+
+  document.querySelector("#copy").addEventListener("click", async () => {
+    if (!payload.value) generatePayload();
+    if (!payload.value) return;
+    await navigator.clipboard.writeText(payload.value);
+    status.textContent = "Configuration payload copied.";
+  });
+
+  document.querySelector("#generate").addEventListener("click", () => generatePayload());
+
+  const config = savedConfig();
+  if (config?.simulatedPurdueDateTime) {
+    const match = config.simulatedPurdueDateTime.match(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/);
+    if (match) { dateInput.value = match[1]; timeInput.value = match[2]; }
+  }
+  if (dateInput.value && timeInput.value) generatePayload();
+</script>
+</body>
+</html>

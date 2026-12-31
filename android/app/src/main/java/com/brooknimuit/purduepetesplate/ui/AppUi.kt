@@ -128,7 +128,7 @@ private fun HomeScreen(
     }
     val logs by repository.logsToday.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
-    val today = LocalDate.now(AppRepository.PURDUE_ZONE).toString()
+    val today = repository.purdueNow().toLocalDate().toString()
     var lastLoggedId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(today) {

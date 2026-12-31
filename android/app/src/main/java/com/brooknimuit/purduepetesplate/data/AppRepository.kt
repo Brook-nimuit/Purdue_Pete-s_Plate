@@ -3,6 +3,7 @@ package com.brooknimuit.purduepetesplate.data
 import android.content.Context
 import com.brooknimuit.purduepetesplate.BuildConfig
 import com.brooknimuit.purduepetesplate.domain.AuthPolicy
+import com.brooknimuit.purduepetesplate.domain.TimeOverride
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
@@ -29,11 +30,15 @@ class AppRepository(context: Context) {
     private val database = AppDatabase.create(context)
     private val dao = database.dao()
     val preferences = DevicePreferences(context)
+    private val timePreferences = context.getSharedPreferences(
+        TimeOverride.PREFERENCE_NAME,
+        Context.MODE_PRIVATE
+    )
 
     private val service: SupabaseMenuService? = createService()
 
     val logsToday: Flow<List<MealLogEntity>> =
-        dao.logsFor(LocalDate.now(PURDUE_ZONE).toString())
+        dao.logsFor(purdueNow().toLocalDate().toString())
 
     suspend fun profile(): LocalProfileEntity? = dao.profile()
 
@@ -59,9 +64,7 @@ class AppRepository(context: Context) {
 
     suspend fun refreshMenu(date: String): HomeState {
         val remote = service ?: return cachedState(date)
-        val activePeriod = activePeriodType(
-            ZonedDateTime.now(PURDUE_ZONE).toLocalTime()
-        )
+        val activePeriod = activePeriodType(purdueNow().toLocalTime())
         if (activePeriod == "closed") {
             return HomeState(profile = dao.profile(), message = "Tower Dining is closed.")
         }
@@ -123,7 +126,7 @@ class AppRepository(context: Context) {
     }
 
     suspend fun logItem(item: MenuItemEntity, servings: Double = 1.0) {
-        val now = ZonedDateTime.now(PURDUE_ZONE)
+        val now = purdueNow()
         val safeServings = servings.coerceIn(0.25, 10.0)
         val id = UUID.randomUUID().toString()
         dao.addLog(
@@ -188,4 +191,9 @@ class AppRepository(context: Context) {
                 .create(SupabaseMenuService::class.java)
         }
     }
+
+    fun purdueNow(): ZonedDateTime = TimeOverride.selectRealOrSimulated(
+        timePreferences.getString(TimeOverride.PREFERENCE_KEY, null),
+        ZonedDateTime.now(PURDUE_ZONE)
+    ).withZoneSameInstant(PURDUE_ZONE)
 }
