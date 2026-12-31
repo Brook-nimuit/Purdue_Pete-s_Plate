@@ -8,6 +8,7 @@ data class LocalProfileEntity(
     @PrimaryKey val id: Int = 1,
     val lastName: String,
     val dobIso: String,
+    val onboardingComplete: Boolean = false,
     val weightLbs: Double = 160.0,
     val heightIn: Double = 68.0,
     val age: Int = 25,

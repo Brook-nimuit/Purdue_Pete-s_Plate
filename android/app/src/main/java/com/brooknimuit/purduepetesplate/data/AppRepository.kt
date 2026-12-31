@@ -45,7 +45,8 @@ class AppRepository(context: Context) {
     suspend fun createProfile(lastName: String, dobIso: String): LocalProfileEntity {
         val profile = LocalProfileEntity(
             lastName = lastName.trim(),
-            dobIso = dobIso
+            dobIso = dobIso,
+            onboardingComplete = false
         )
         dao.saveProfile(profile)
         return profile
@@ -155,8 +156,8 @@ class AppRepository(context: Context) {
     suspend fun retryPendingSync(): Int {
         val pending = dao.pendingSync()
         pending.forEach { entry ->
-            // Local testing auth has no production identity, so remote writes are intentionally
-            // deferred. The durable outbox and idempotent log id make an authenticated sync safe.
+            // Local account auth has no production identity, so remote writes are intentionally
+            // deferred. The durable outbox and idempotent log id make a future secure sync safe.
             dao.retrySync(
                 entry.logId,
                 System.currentTimeMillis() + (60_000L * (entry.attempts + 1)),

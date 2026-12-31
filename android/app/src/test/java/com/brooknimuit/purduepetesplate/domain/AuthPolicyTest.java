@@ -3,6 +3,8 @@ package com.brooknimuit.purduepetesplate.domain;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.brooknimuit.purduepetesplate.data.LocalProfileEntity;
+
 import org.junit.Test;
 
 public class AuthPolicyTest {
@@ -23,6 +25,24 @@ public class AuthPolicyTest {
     public void loginIsRequiredWheneverRememberDeviceIsOff() {
         assertTrue(AuthPolicy.INSTANCE.requiresLogin(false, true));
         assertTrue(AuthPolicy.INSTANCE.requiresLogin(false, false));
+    }
+
+    @Test
+    public void incompleteOnboardingKeepsProfileGateClosed() {
+        LocalProfileEntity profile = new LocalProfileEntity(
+            1, "Smith", "2000-01-01", false, 160.0, 68.0, 25,
+            "maintain", 3, 1.375, 0.0, 2200.0, 140.0, 250.0, 70.0
+        );
+        assertFalse(AuthPolicy.INSTANCE.profileComplete(profile));
+    }
+
+    @Test
+    public void completedOnboardingOpensProfileGate() {
+        LocalProfileEntity profile = new LocalProfileEntity(
+            1, "Smith", "2000-01-01", true, 160.0, 68.0, 25,
+            "maintain", 3, 1.375, 0.0, 2200.0, 140.0, 250.0, 70.0
+        );
+        assertTrue(AuthPolicy.INSTANCE.profileComplete(profile));
     }
 
     @Test
