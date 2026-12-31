@@ -43,10 +43,10 @@ cd android
 
 Or use **Run 'app'** in Android Studio.
 
-On first launch, tap **Create local test profile**. Enter a last name and DOB,
-then log in with the same values. Login is case-insensitive. Turning on
-**Remember my device** skips login on later launches; turning it off requires
-login again after app restart. Logout clears the device-session state.
+On first launch, set up a profile with a last name, DOB, measurements, and
+goal. Save the profile to open the menu and daily macro tracker. The profile
+and macro targets are stored locally in Room and can be edited from the profile
+page on the main screen.
 
 The app caches menus and meal logs locally in Room and stores profile/device
 preferences locally. Supabase menu reads are anonymous shared reads through
@@ -57,8 +57,8 @@ The MVP profile also stores measurements, goal, meals-per-day, and editable
 macro targets. Menu items support serving quantities, one-tap remove/undo,
 goal-aware recommendations, and immediate remaining-macro recalculation.
 Meal inserts are recorded in a durable local sync outbox with retry metadata.
-Because this testing flow intentionally has no production identity, remote
-meal writes remain deferred until secure authenticated sync is enabled.
+The local MVP profile has no production identity. Remote meal writes remain
+deferred until secure authenticated sync is enabled.
 
 ## Tests
 
@@ -66,11 +66,10 @@ meal writes remain deferred until secure authenticated sync is enabled.
 .\gradlew.bat testDebugUnitTest
 ```
 
-Tests cover case-insensitive last-name matching and remembered-device login
-policy. The Unicode OneDrive path can break Gradle test discovery in some
-tooling; run tests from an ASCII copy when that occurs. Instrumented device
-testing is still required for Compose navigation, DataStore, Room, and actual
-USB debugging.
+Tests cover profile-derived macro targets and the internal auth policy helpers.
+The Unicode OneDrive path can break Gradle test discovery in some tooling; run
+tests from an ASCII copy when that occurs. Instrumented device testing is still
+required for Compose navigation, DataStore, Room, and actual USB debugging.
 
 ## Store-release warning
 

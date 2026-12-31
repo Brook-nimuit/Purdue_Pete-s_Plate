@@ -108,12 +108,12 @@ admin controls.
 7. **Add Play Store and widget work**
    - Only after core logging is reliable.
 
-## MVP auth caveat
+## MVP profile and auth caveat
 
-The first test flow uses last name plus DOB and "Remember my device." This is
-not secure identity authentication and is intended only for controlled MVP
-testing. Before Play Store release, replace it with verified Supabase Auth or
-another secure identity provider.
+The normal user flow starts with a profile setup page and does not expose an
+MVP login. The profile is local to the device and is not secure identity
+authentication. Before Play Store release, replace the local MVP flow with
+verified Supabase Auth or another secure identity provider.
 
 ## UI visual direction
 

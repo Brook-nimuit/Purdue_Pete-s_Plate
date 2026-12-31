@@ -14,10 +14,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,129 +43,89 @@ import com.brooknimuit.purduepetesplate.data.AppRepository
 import com.brooknimuit.purduepetesplate.data.LocalProfileEntity
 import com.brooknimuit.purduepetesplate.data.MenuItemEntity
 import com.brooknimuit.purduepetesplate.data.MealLogEntity
-import com.brooknimuit.purduepetesplate.domain.AuthPolicy
+import com.brooknimuit.purduepetesplate.domain.MacroTargetCalculator
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 
 @Composable
 fun PurduePlateApp(repository: AppRepository) {
-    val rememberDevice by repository.preferences.rememberDevice.collectAsState(false)
-    val sessionActive by repository.preferences.sessionActive.collectAsState(false)
     var profile by remember { mutableStateOf<LocalProfileEntity?>(null) }
-    val scope = rememberCoroutineScope()
+    var loaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         profile = repository.profile()
+        loaded = true
     }
 
-    if (AuthPolicy.requiresLogin(rememberDevice, sessionActive)) {
-        LoginScreen(
-            profileExists = profile != null,
-            rememberDevice = rememberDevice,
-            onRememberChange = { scope.launch { repository.preferences.setRememberDevice(it) } },
-            onCreateProfile = { lastName, dob ->
-                profile = repository.createProfile(lastName, dob)
-            },
-            onLogin = { lastName, dob ->
-                if (repository.authenticate(lastName, dob)) {
-                    repository.preferences.setSessionActive(true)
-                    true
-                } else false
+    if (!loaded) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            CircularProgressIndicator()
+        }
+    } else if (profile == null) {
+        ProfileSetupScreen(
+            onSave = { savedProfile ->
+                profile = repository.saveProfile(savedProfile)
             }
         )
     } else {
         HomeScreen(
             repository = repository,
-            onLogout = {
-                scope.launch { repository.preferences.clearSession() }
-            }
+            initialProfile = profile!!,
+            onProfileSaved = { profile = it }
         )
     }
 }
 
 @Composable
-private fun LoginScreen(
-    profileExists: Boolean,
-    rememberDevice: Boolean,
-    onRememberChange: (Boolean) -> Unit,
-    onCreateProfile: suspend (String, String) -> Unit,
-    onLogin: suspend (String, String) -> Boolean
-) {
-    var lastName by remember { mutableStateOf("") }
-    var dob by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
+private fun ProfileSetupScreen(onSave: suspend (LocalProfileEntity) -> Unit) {
     val scope = rememberCoroutineScope()
 
-    Column(
+    LazyColumn(
         modifier = Modifier.fillMaxSize().background(Color.White).padding(24.dp),
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("PURDUE PETE'S PLATE", style = MaterialTheme.typography.labelLarge,
-            color = PurdueGoldStrong, fontWeight = FontWeight.Black)
-        Spacer(Modifier.height(8.dp))
-        Text("Device login", style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("MVP testing only. This is not production identity authentication.",
-            color = Color.DarkGray)
-        Spacer(Modifier.height(24.dp))
-        if (!profileExists) {
+        item {
             Text(
-                "Create a local test profile before logging in.",
+                "PURDUE PETE'S PLATE",
+                style = MaterialTheme.typography.labelLarge,
+                color = PurdueGoldStrong,
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                "Set up your profile",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Add your details once to personalize your daily macro targets.",
                 color = Color.DarkGray
             )
-            Spacer(Modifier.height(8.dp))
         }
-        OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(dob, { dob = it }, label = { Text("DOB (YYYY-MM-DD)") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(rememberDevice, onRememberChange)
-            Text("Remember my device")
-        }
-        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = {
-                scope.launch {
-                    error = if (onLogin(lastName, dob)) "" else "No matching local profile."
+        item {
+            ProfileEditor(
+                profile = null,
+                onSave = { savedProfile ->
+                    scope.launch { onSave(savedProfile) }
                 }
-            },
-            enabled = profileExists &&
-                lastName.trim().isNotEmpty() &&
-                Regex("\\d{4}-\\d{2}-\\d{2}").matches(dob.trim()),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Log in") }
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                scope.launch {
-                    try {
-                        onCreateProfile(lastName.trim(), dob.trim())
-                        error = ""
-                    } catch (exception: Exception) {
-                        error = "Could not save profile: ${exception.message}"
-                    }
-                }
-            },
-            enabled = lastName.trim().isNotEmpty() &&
-                Regex("\\d{4}-\\d{2}-\\d{2}").matches(dob.trim()),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (profileExists) "Replace local test profile" else "Create local test profile")
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(repository: AppRepository, onLogout: () -> Unit) {
-    var state by remember { mutableStateOf(com.brooknimuit.purduepetesplate.data.HomeState()) }
+private fun HomeScreen(
+    repository: AppRepository,
+    initialProfile: LocalProfileEntity,
+    onProfileSaved: (LocalProfileEntity) -> Unit
+) {
+    var state by remember(initialProfile) {
+        mutableStateOf(com.brooknimuit.purduepetesplate.data.HomeState(profile = initialProfile))
+    }
     val logs by repository.logsToday.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val today = LocalDate.now(AppRepository.PURDUE_ZONE).toString()
@@ -177,8 +139,7 @@ private fun HomeScreen(repository: AppRepository, onLogout: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Purdue Pete's Plate") },
-                actions = { Button(onClick = onLogout) { Text("Log out") } }
+                title = { Text("Purdue Pete's Plate") }
             )
         }
     ) { padding ->
@@ -211,7 +172,11 @@ private fun HomeScreen(repository: AppRepository, onLogout: () -> Unit) {
                 }
                 item {
                     ProfileEditor(state.profile) { profile ->
-                        scope.launch { state = state.copy(profile = repository.saveProfile(profile)) }
+                        scope.launch {
+                            val savedProfile = repository.saveProfile(profile)
+                            state = state.copy(profile = savedProfile)
+                            onProfileSaved(savedProfile)
+                        }
                     }
                 }
                 item {
@@ -317,9 +282,12 @@ private fun recommendedItems(
     }.take(6)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileEditor(profile: LocalProfileEntity?, onSave: (LocalProfileEntity) -> Unit) {
     val source = profile ?: LocalProfileEntity(lastName = "", dobIso = "")
+    var lastName by remember(source) { mutableStateOf(source.lastName) }
+    var dobIso by remember(source) { mutableStateOf(source.dobIso) }
     var weight by remember(source) { mutableStateOf(source.weightLbs.toString()) }
     var height by remember(source) { mutableStateOf(source.heightIn.toString()) }
     var age by remember(source) { mutableStateOf(source.age.toString()) }
@@ -329,10 +297,34 @@ private fun ProfileEditor(profile: LocalProfileEntity?, onSave: (LocalProfileEnt
     var protein by remember(source) { mutableStateOf(source.targetProtein.toString()) }
     var carbs by remember(source) { mutableStateOf(source.targetCarbs.toString()) }
     var fat by remember(source) { mutableStateOf(source.targetFat.toString()) }
+    var goalMenuExpanded by remember { mutableStateOf(false) }
+
+    fun updateGoal(newGoal: String) {
+        goal = newGoal
+        val targets = MacroTargetCalculator.calculate(
+            weightLbs = weight.toDoubleOrNull() ?: source.weightLbs,
+            heightIn = height.toDoubleOrNull() ?: source.heightIn,
+            age = age.toIntOrNull() ?: source.age,
+            goal = newGoal,
+            activityFactor = source.activityFactor
+        )
+        calories = targets.calories.toString()
+        protein = targets.protein.toString()
+        carbs = targets.carbs.toString()
+        fat = targets.fat.toString()
+    }
+
+    val identityValid = lastName.trim().isNotEmpty() &&
+        Regex("\\d{4}-\\d{2}-\\d{2}").matches(dobIso.trim())
+
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("PROFILE & MACRO TARGETS", style = MaterialTheme.typography.labelLarge,
                 color = PurdueGoldStrong, fontWeight = FontWeight.Bold)
+            OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(dobIso, { dobIso = it }, label = { Text("DOB (YYYY-MM-DD)") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(weight, { weight = it }, label = { Text("Weight lb") },
                     modifier = Modifier.weight(1f))
@@ -345,8 +337,35 @@ private fun ProfileEditor(profile: LocalProfileEntity?, onSave: (LocalProfileEnt
                 OutlinedTextField(meals, { meals = it }, label = { Text("Meals/day") },
                     modifier = Modifier.weight(1f))
             }
-            OutlinedTextField(goal, { goal = it }, label = { Text("Goal: cut/bulk/maintain") },
-                modifier = Modifier.fillMaxWidth())
+            ExposedDropdownMenuBox(
+                expanded = goalMenuExpanded,
+                onExpandedChange = { goalMenuExpanded = it }
+            ) {
+                OutlinedTextField(
+                    value = goal.replaceFirstChar { it.uppercase() },
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Goal") },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = goalMenuExpanded)
+                    },
+                    modifier = Modifier.fillMaxWidth().menuAnchor()
+                )
+                ExposedDropdownMenu(
+                    expanded = goalMenuExpanded,
+                    onDismissRequest = { goalMenuExpanded = false }
+                ) {
+                    listOf("cut", "bulk", "maintain").forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.replaceFirstChar { it.uppercase() }) },
+                            onClick = {
+                                updateGoal(option)
+                                goalMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(calories, { calories = it }, label = { Text("Calories") },
                     modifier = Modifier.weight(1f))
@@ -361,6 +380,8 @@ private fun ProfileEditor(profile: LocalProfileEntity?, onSave: (LocalProfileEnt
             }
             Button(onClick = {
                 onSave(source.copy(
+                    lastName = lastName.trim(),
+                    dobIso = dobIso.trim(),
                     weightLbs = weight.toDoubleOrNull() ?: source.weightLbs,
                     heightIn = height.toDoubleOrNull() ?: source.heightIn,
                     age = age.toIntOrNull() ?: source.age,
@@ -372,7 +393,7 @@ private fun ProfileEditor(profile: LocalProfileEntity?, onSave: (LocalProfileEnt
                     targetCarbs = (carbs.toDoubleOrNull() ?: source.targetCarbs).coerceAtLeast(0.0),
                     targetFat = (fat.toDoubleOrNull() ?: source.targetFat).coerceAtLeast(0.0)
                 ))
-            }) { Text("Save profile") }
+            }, enabled = identityValid) { Text("Save profile") }
         }
     }
 }
