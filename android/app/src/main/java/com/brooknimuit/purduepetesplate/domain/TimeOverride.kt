@@ -14,6 +14,7 @@ object TimeOverride {
     const val PREFERENCE_KEY = "simulated_purdue_datetime"
     const val CONFIGURED_VALUE_KEY = "simulated_purdue_datetime_last_seen"
     const val CONFIGURED_AT_KEY = "simulated_purdue_datetime_configured_at"
+    const val DEBUG_TEST_START = "2026-12-04T21:12:00-05:00[America/Indiana/Indianapolis]"
 
     fun parse(value: String?): SimulatedTimeConfig? {
         if (value.isNullOrBlank()) return null

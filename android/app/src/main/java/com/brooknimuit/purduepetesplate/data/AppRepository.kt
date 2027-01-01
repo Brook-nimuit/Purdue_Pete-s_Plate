@@ -35,6 +35,29 @@ class AppRepository(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    init {
+        val configuredAt = timePreferences.getLong(
+            TimeOverride.CONFIGURED_AT_KEY,
+            0L
+        )
+        val configuredValue = timePreferences.getString(
+            TimeOverride.PREFERENCE_KEY,
+            null
+        )
+        if (BuildConfig.DEBUG && configuredAt == 0L && configuredValue.isNullOrBlank()) {
+            timePreferences.edit()
+                .putString(
+                    TimeOverride.PREFERENCE_KEY,
+                    TimeOverride.DEBUG_TEST_START
+                )
+                .putLong(
+                    TimeOverride.CONFIGURED_AT_KEY,
+                    System.currentTimeMillis()
+                )
+                .apply()
+        }
+    }
+
     private val service: SupabaseMenuService? = createService()
 
     val logsToday: Flow<List<MealLogEntity>> =

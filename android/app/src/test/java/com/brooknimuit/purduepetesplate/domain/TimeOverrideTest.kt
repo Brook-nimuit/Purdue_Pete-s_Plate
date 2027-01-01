@@ -52,6 +52,14 @@ class TimeOverrideTest {
 
         assertEquals("2026-11-12T08:16:30-05:00[America/Indiana/Indianapolis]", selected.toString())
     }
+
+    @Test
+    fun debugTestStartIsDecemberFourthAtTheRequestedTime() {
+        val selected = TimeOverride.parse(TimeOverride.DEBUG_TEST_START)
+
+        assertEquals("2026-12-04", selected?.dateTime?.toLocalDate().toString())
+        assertEquals("21:12", selected?.dateTime?.toLocalTime().toString())
+    }
 }
 
 private object AppRepositoryPeriodTestHelper {
