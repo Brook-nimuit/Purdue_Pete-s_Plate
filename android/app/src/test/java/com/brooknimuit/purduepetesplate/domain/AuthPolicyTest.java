@@ -4,10 +4,43 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.brooknimuit.purduepetesplate.data.LocalProfileEntity;
+import com.brooknimuit.purduepetesplate.domain.SyntheticCredentials;
 
 import org.junit.Test;
 
 public class AuthPolicyTest {
+    @Test
+    public void syntheticCredentialsAreDeterministicAndNormalized() {
+        SyntheticCredentials first = AuthPolicy.INSTANCE.syntheticCredentials(
+            "  O'Neill  ",
+            "2000-01-02"
+        );
+        SyntheticCredentials second = AuthPolicy.INSTANCE.syntheticCredentials(
+            "o neill",
+            "2000-01-02"
+        );
+
+        assertTrue(first.getEmail().equals(second.getEmail()));
+        assertTrue(first.getPassword().equals(second.getPassword()));
+        assertTrue(first.getEmail().endsWith("@purduepetesplate.local"));
+        assertFalse(first.getPassword().isEmpty());
+    }
+
+    @Test
+    public void changingIdentityChangesSyntheticCredentials() {
+        SyntheticCredentials first = AuthPolicy.INSTANCE.syntheticCredentials(
+            "Smith",
+            "2000-01-02"
+        );
+        SyntheticCredentials second = AuthPolicy.INSTANCE.syntheticCredentials(
+            "Smith",
+            "2000-01-03"
+        );
+
+        assertFalse(first.getEmail().equals(second.getEmail()));
+        assertFalse(first.getPassword().equals(second.getPassword()));
+    }
+
     @Test
     public void lastNameMatchingIsCaseInsensitiveAndTrimsWhitespace() {
         assertTrue(AuthPolicy.INSTANCE.lastNameMatches("  McDonald ", "mcdonald"));

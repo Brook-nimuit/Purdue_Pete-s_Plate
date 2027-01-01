@@ -1,8 +1,34 @@
 package com.brooknimuit.purduepetesplate.domain
 
 import com.brooknimuit.purduepetesplate.data.LocalProfileEntity
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.text.Normalizer
+import java.util.Locale
+
+data class SyntheticCredentials(
+    val email: String,
+    val password: String
+)
 
 object AuthPolicy {
+    fun syntheticCredentials(lastName: String, dobIso: String): SyntheticCredentials {
+        val normalizedName = Normalizer.normalize(lastName.trim(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "")
+        val identity = "$normalizedName|${dobIso.trim()}"
+        val digest = sha256(identity)
+        val email = "purdue-pete-$digest@purduepetesplate.local"
+        val password = "Ppp-${sha256("password|$identity")}!Aa9"
+        return SyntheticCredentials(email, password)
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     fun lastNameMatches(stored: String, entered: String): Boolean =
         stored.trim().equals(entered.trim(), ignoreCase = true)
 

@@ -59,6 +59,8 @@ class AppRepository(context: Context) {
     }
 
     private val service: SupabaseMenuService? = createService()
+    private val authService: SupabaseAuthService? = createAuthService()
+    private var authSession: AuthSession? = null
 
     val logsToday: Flow<List<MealLogEntity>> =
         dao.logsFor(purdueNow().toLocalDate().toString())
@@ -66,23 +68,74 @@ class AppRepository(context: Context) {
     suspend fun profile(): LocalProfileEntity? = dao.profile()
 
     suspend fun createProfile(lastName: String, dobIso: String): LocalProfileEntity {
+        val api = authService ?: throw IllegalStateException("Supabase is not configured")
+        val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
+        val credentials = AuthPolicy.syntheticCredentials(lastName, dobIso)
+        api.signup(
+            apiKey = key,
+            authorization = "Bearer $key",
+            request = AuthRequest(credentials.email, credentials.password)
+        )
+        val session = api.token(
+            apiKey = key,
+            authorization = "Bearer $key",
+            request = AuthRequest(credentials.email, credentials.password)
+        )
+        val userId = session.user?.id ?: throw IllegalStateException("Missing authenticated user")
+        val accessToken = session.accessToken ?: throw IllegalStateException("Missing access token")
+        authSession = AuthSession(accessToken, userId)
         val profile = LocalProfileEntity(
             lastName = lastName.trim(),
             dobIso = dobIso,
             onboardingComplete = false
         )
+        saveRemoteProfile(api, key, userId, accessToken, profile)
         dao.saveProfile(profile)
         return profile
     }
 
     suspend fun saveProfile(profile: LocalProfileEntity): LocalProfileEntity {
-        dao.saveProfile(profile.copy(id = 1))
-        return profile.copy(id = 1)
+        val saved = profile.copy(id = 1)
+        dao.saveProfile(saved)
+        authSession?.let { session ->
+            authService?.let { api ->
+                saveRemoteProfile(
+                    api,
+                    BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim(),
+                    session.userId,
+                    session.accessToken,
+                    saved
+                )
+            }
+        }
+        return saved
     }
 
     suspend fun authenticate(lastName: String, dobIso: String): Boolean {
-        val profile = dao.profile() ?: return false
-        return AuthPolicy.credentialsMatch(profile, lastName, dobIso)
+        val api = authService ?: return false
+        val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
+        val credentials = AuthPolicy.syntheticCredentials(lastName, dobIso)
+        return try {
+            val session = api.token(
+                apiKey = key,
+                authorization = "Bearer $key",
+                request = AuthRequest(credentials.email, credentials.password)
+            )
+            val accessToken = session.accessToken ?: return false
+            val userId = session.user?.id ?: return false
+            val remote = api.profile(
+                apiKey = key,
+                authorization = "Bearer $accessToken",
+                idFilter = "eq.$userId"
+            ).firstOrNull() ?: return false
+            val profile = remote.toLocalProfile()
+            if (!AuthPolicy.credentialsMatch(profile, lastName, dobIso)) return false
+            authSession = AuthSession(accessToken, userId)
+            dao.saveProfile(profile)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun refreshMenu(date: String): HomeState {
@@ -192,6 +245,11 @@ class AppRepository(context: Context) {
     companion object {
         val PURDUE_ZONE: ZoneId = ZoneId.of("America/Indiana/Indianapolis")
 
+        private data class AuthSession(
+            val accessToken: String,
+            val userId: String
+        )
+
         fun activePeriodType(time: LocalTime): String = when {
             time.isBefore(LocalTime.of(7, 0)) -> "closed"
             time.isBefore(LocalTime.of(11, 0)) -> "breakfast"
@@ -213,7 +271,72 @@ class AppRepository(context: Context) {
                 .build()
                 .create(SupabaseMenuService::class.java)
         }
+
+        private fun createAuthService(): SupabaseAuthService? {
+            val url = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
+            val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
+            if (url.isEmpty() || key.isEmpty()) return null
+            val moshi = Moshi.Builder()
+                .add(KotlinJsonAdapterFactory())
+                .build()
+            return Retrofit.Builder()
+                .baseUrl("$url/")
+                .client(OkHttpClient.Builder().build())
+                .addConverterFactory(MoshiConverterFactory.create(moshi))
+                .build()
+                .create(SupabaseAuthService::class.java)
+        }
     }
+
+    private suspend fun saveRemoteProfile(
+        api: SupabaseAuthService,
+        key: String,
+        userId: String,
+        accessToken: String,
+        profile: LocalProfileEntity
+    ) {
+        api.upsertProfile(
+            apiKey = key,
+            authorization = "Bearer $accessToken",
+            idFilter = "eq.$userId",
+            profile = RemoteProfileUpsert(
+                id = userId,
+                lastName = profile.lastName.trim(),
+                dobIso = profile.dobIso.trim(),
+                onboardingComplete = profile.onboardingComplete,
+                weightLbs = profile.weightLbs,
+                heightIn = profile.heightIn,
+                age = profile.age,
+                goal = profile.goal,
+                mealsPerDay = profile.mealsPerDay,
+                activityFactor = profile.activityFactor,
+                calorieAdjustment = profile.calorieAdjustment,
+                targetCalories = profile.targetCalories,
+                targetProtein = profile.targetProtein,
+                targetCarbs = profile.targetCarbs,
+                targetFat = profile.targetFat
+            )
+        )
+    }
+
+    private fun RemoteProfile.toLocalProfile(): LocalProfileEntity =
+        LocalProfileEntity(
+            id = 1,
+            lastName = lastName.orEmpty(),
+            dobIso = dobIso.orEmpty(),
+            onboardingComplete = onboardingComplete ?: false,
+            weightLbs = weightLbs ?: 160.0,
+            heightIn = heightIn ?: 68.0,
+            age = age ?: 25,
+            goal = goal ?: "maintain",
+            mealsPerDay = mealsPerDay ?: 3,
+            activityFactor = activityFactor ?: 1.375,
+            calorieAdjustment = calorieAdjustment ?: 0.0,
+            targetCalories = targetCalories ?: 2200.0,
+            targetProtein = targetProtein ?: 140.0,
+            targetCarbs = targetCarbs ?: 250.0,
+            targetFat = targetFat ?: 70.0
+        )
 
     fun purdueNow(): ZonedDateTime {
         val realNow = ZonedDateTime.now(PURDUE_ZONE)

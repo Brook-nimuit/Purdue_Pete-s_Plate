@@ -85,8 +85,13 @@ fun PurduePlateApp(repository: AppRepository) {
                 authenticated
             },
             onCreate = { lastName, dobIso ->
-                profile = repository.createProfile(lastName, dobIso)
-                repository.preferences.setSessionActive(true)
+                try {
+                    profile = repository.createProfile(lastName, dobIso)
+                    repository.preferences.setSessionActive(true)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
             }
         )
     } else if (!AuthPolicy.profileComplete(profile)) {
@@ -109,7 +114,7 @@ fun PurduePlateApp(repository: AppRepository) {
 private fun AccountScreen(
     profileExists: Boolean,
     onAuthenticate: suspend (String, String, Boolean) -> Boolean,
-    onCreate: suspend (String, String) -> Unit
+    onCreate: suspend (String, String) -> Boolean
 ) {
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
@@ -147,7 +152,9 @@ private fun AccountScreen(
                     scope.launch {
                         error = ""
                         if (creating) {
-                            onCreate(lastName.trim(), dobIso.trim())
+                            if (!onCreate(lastName.trim(), dobIso.trim())) {
+                                error = "Unable to create account"
+                            }
                         } else if (!onAuthenticate(lastName.trim(), dobIso.trim(), rememberDevice)) {
                             error = "User not found"
                         }
