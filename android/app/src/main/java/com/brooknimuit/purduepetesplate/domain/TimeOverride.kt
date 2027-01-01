@@ -12,6 +12,8 @@ data class SimulatedTimeConfig(
 object TimeOverride {
     const val PREFERENCE_NAME = "purdue_time_override"
     const val PREFERENCE_KEY = "simulated_purdue_datetime"
+    const val CONFIGURED_VALUE_KEY = "simulated_purdue_datetime_last_seen"
+    const val CONFIGURED_AT_KEY = "simulated_purdue_datetime_configured_at"
 
     fun parse(value: String?): SimulatedTimeConfig? {
         if (value.isNullOrBlank()) return null
@@ -25,13 +27,17 @@ object TimeOverride {
 
     fun selectRealOrSimulated(
         configuredValue: String?,
-        realNow: ZonedDateTime
+        realNow: ZonedDateTime,
+        configuredAtEpochMillis: Long? = null,
+        readAtEpochMillis: Long = System.currentTimeMillis()
     ): ZonedDateTime {
         val config = parse(configuredValue)
         return if (config == null) {
             realNow
         } else {
-            config.dateTime
+            val anchorMillis = configuredAtEpochMillis ?: return config.dateTime
+            val elapsedMillis = (readAtEpochMillis - anchorMillis).coerceAtLeast(0)
+            config.dateTime.plusNanos(elapsedMillis * 1_000_000)
         }
     }
 }

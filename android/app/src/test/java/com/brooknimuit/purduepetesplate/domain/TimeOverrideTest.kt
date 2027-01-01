@@ -36,6 +36,22 @@ class TimeOverrideTest {
 
         assertEquals("breakfast", AppRepositoryPeriodTestHelper.activePeriod(selected))
     }
+
+    @Test
+    fun overrideProgressesFromItsSelectedDateTime() {
+        val real = ZonedDateTime.parse("2026-01-02T12:30:00-05:00[America/Indiana/Indianapolis]")
+        val configured = "2026-11-12T08:15:00-05:00[America/Indiana/Indianapolis]"
+        val configuredAtMillis = 1_000L
+
+        val selected = TimeOverride.selectRealOrSimulated(
+            configured,
+            real,
+            configuredAtMillis,
+            configuredAtMillis + 90_000
+        )
+
+        assertEquals("2026-11-12T08:16:30-05:00[America/Indiana/Indianapolis]", selected.toString())
+    }
 }
 
 private object AppRepositoryPeriodTestHelper {
