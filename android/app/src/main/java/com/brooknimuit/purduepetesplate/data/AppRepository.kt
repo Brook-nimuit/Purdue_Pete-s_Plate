@@ -59,8 +59,7 @@ class AppRepository(context: Context) {
 
     suspend fun authenticate(lastName: String, dobIso: String): Boolean {
         val profile = dao.profile() ?: return false
-        return AuthPolicy.lastNameMatches(profile.lastName, lastName) &&
-            profile.dobIso == dobIso
+        return AuthPolicy.credentialsMatch(profile, lastName, dobIso)
     }
 
     suspend fun refreshMenu(date: String): HomeState {
@@ -193,8 +192,35 @@ class AppRepository(context: Context) {
         }
     }
 
-    fun purdueNow(): ZonedDateTime = TimeOverride.selectRealOrSimulated(
-        timePreferences.getString(TimeOverride.PREFERENCE_KEY, null),
-        ZonedDateTime.now(PURDUE_ZONE)
-    ).withZoneSameInstant(PURDUE_ZONE)
+    fun purdueNow(): ZonedDateTime {
+        val realNow = ZonedDateTime.now(PURDUE_ZONE)
+        val configuredValue = timePreferences.getString(TimeOverride.PREFERENCE_KEY, null)
+        val configuredAtMillis = timePreferences.getLong(
+            TimeOverride.CONFIGURED_AT_KEY,
+            0
+        )
+        val storedValue = timePreferences.getString(TimeOverride.CONFIGURED_VALUE_KEY, null)
+        val realMillis = System.currentTimeMillis()
+        val activeAtMillis = if (configuredValue != storedValue) {
+            timePreferences.edit()
+                .putString(TimeOverride.CONFIGURED_VALUE_KEY, configuredValue)
+                .putLong(TimeOverride.CONFIGURED_AT_KEY, realMillis)
+                .apply()
+            realMillis
+        } else if (configuredAtMillis == 0L) {
+            timePreferences.edit()
+                .putLong(TimeOverride.CONFIGURED_AT_KEY, realMillis)
+                .apply()
+            realMillis
+        } else {
+            configuredAtMillis
+        }
+
+        return TimeOverride.selectRealOrSimulated(
+            configuredValue,
+            realNow,
+            activeAtMillis,
+            realMillis
+        ).withZoneSameInstant(PURDUE_ZONE)
+    }
 }
